@@ -7,8 +7,8 @@ import { IconType, XIcon } from "@/components/icons";
 
 export const Button = forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md" }
->(function Button({ variant = "primary", size = "md", className = "", ...props }, ref) {
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md"; loading?: boolean }
+>(function Button({ variant = "primary", size = "md", loading = false, className = "", children, disabled, ...props }, ref) {
   const variants = {
     primary: "bg-gradient-to-b from-brand-500 to-brand-600 text-white shadow-sm shadow-brand-600/30 hover:from-brand-600 hover:to-brand-700 disabled:from-brand-500/60 disabled:to-brand-600/60",
     secondary: "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50",
@@ -20,8 +20,11 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-1 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
+      disabled={disabled || loading}
       {...props}
-    />
+    >
+      {loading ? "Saving..." : children}
+    </button>
   );
 });
 

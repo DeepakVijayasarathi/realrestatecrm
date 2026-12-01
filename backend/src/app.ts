@@ -16,6 +16,8 @@ import settingsRoutes from "./modules/settings/settings.routes";
 import aiRoutes from "./modules/ai/ai.routes";
 import blogRoutes from "./modules/blog/blog.routes";
 import integrationsRoutes from "./modules/integrations/integrations.routes";
+import agencyRoutes from "./modules/agency/agency.routes";
+import marketingRoutes from "./modules/marketing/marketing.routes";
 
 export function createApp() {
   const app = express();
@@ -44,6 +46,8 @@ export function createApp() {
   app.use("/api/ai", aiRoutes);
   app.use("/api/blog", blogRoutes);
   app.use("/api/integrations", integrationsRoutes);
+  app.use("/api/agency", agencyRoutes);
+  app.use("/api/marketing", marketingRoutes);
 
   app.use(errorHandler);
   return app;

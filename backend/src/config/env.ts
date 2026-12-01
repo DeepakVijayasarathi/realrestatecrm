@@ -58,6 +58,13 @@ export const env = {
     inputPricePerMillion: Number(process.env.GEMINI_INPUT_PRICE_PER_MILLION || 0.1),
     outputPricePerMillion: Number(process.env.GEMINI_OUTPUT_PRICE_PER_MILLION || 0.4),
   },
+  hetzner: {
+    apiKey: process.env.HETZNER_INFERENCE_TOKEN || "",
+    model: process.env.HETZNER_MODEL || "zai-org/GLM-5.3-Flash",
+    apiUrl: process.env.HETZNER_API_URL || "https://inference.hetzner.com/v1/chat/completions",
+    inputPricePerMillion: Number(process.env.HETZNER_INPUT_PRICE_PER_MILLION || 0),
+    outputPricePerMillion: Number(process.env.HETZNER_OUTPUT_PRICE_PER_MILLION || 0),
+  },
   smtp: {
     host: process.env.SMTP_HOST || "",
     port: Number(process.env.SMTP_PORT || 587),

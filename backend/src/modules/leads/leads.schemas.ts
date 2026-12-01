@@ -84,7 +84,12 @@ export const shortlistSchema = z.object({
 // Public website lead capture — no auth
 export const captureLeadSchema = createLeadSchema
   .omit({ assignedToId: true, priority: true })
-  .extend({ source: z.nativeEnum(LeadSource).default(LeadSource.WEBSITE_FORM) });
+  .extend({
+    source: z.nativeEnum(LeadSource).default(LeadSource.WEBSITE_FORM),
+    campaignId: z.string().optional(), utmSource: z.string().optional(), utmMedium: z.string().optional(),
+    utmCampaign: z.string().optional(), utmContent: z.string().optional(), utmTerm: z.string().optional(),
+    landingUrl: z.string().optional(),
+  });
 
 /** Map a lead status to the pipeline stage it implies (kept in sync automatically). */
 export const statusToStage: Partial<Record<LeadStatus, PipelineStage>> = {

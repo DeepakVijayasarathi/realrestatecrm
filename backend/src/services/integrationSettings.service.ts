@@ -18,7 +18,7 @@ export interface WhatsAppSettings {
 }
 
 export interface OpenAiSettings {
-  provider: "openai" | "gemini";
+  provider: "openai" | "gemini" | "hetzner";
   apiKey: string;
   model: string;
   apiUrl: string;
@@ -29,6 +29,11 @@ export interface OpenAiSettings {
   geminiApiUrl: string;
   geminiInputPricePerMillion: number;
   geminiOutputPricePerMillion: number;
+  hetznerApiKey: string;
+  hetznerModel: string;
+  hetznerApiUrl: string;
+  hetznerInputPricePerMillion: number;
+  hetznerOutputPricePerMillion: number;
 }
 
 export interface MetaSettings {
@@ -60,7 +65,7 @@ export interface IntegrationSettings {
  * PUT that just echoes back the mask (see settings.routes.ts). */
 export const SECRET_FIELDS: { [K in keyof IntegrationSettings]: (keyof IntegrationSettings[K])[] } = {
   whatsapp: ["accessToken", "msg91AuthKey", "smartpingApiKey", "statusWebhookSecret"],
-  openai: ["apiKey", "geminiApiKey"],
+  openai: ["apiKey", "geminiApiKey", "hetznerApiKey"],
   meta: ["appSecret", "pageAccessToken"],
   websiteSync: ["apiKey", "webhookSecret"],
   leadWebhook: ["secret"],
@@ -84,7 +89,7 @@ export const SECTION_SCHEMAS = {
     statusWebhookSecret: z.string(),
   }).partial(),
   openai: z.object({
-    provider: z.enum(["openai", "gemini"]),
+    provider: z.enum(["openai", "gemini", "hetzner"]),
     apiKey: z.string(),
     model: z.string(),
     apiUrl: z.string(),
@@ -95,6 +100,11 @@ export const SECTION_SCHEMAS = {
     geminiApiUrl: z.string(),
     geminiInputPricePerMillion: z.coerce.number().min(0),
     geminiOutputPricePerMillion: z.coerce.number().min(0),
+    hetznerApiKey: z.string(),
+    hetznerModel: z.string(),
+    hetznerApiUrl: z.string(),
+    hetznerInputPricePerMillion: z.coerce.number().min(0),
+    hetznerOutputPricePerMillion: z.coerce.number().min(0),
   }).partial(),
   meta: z.object({
     verifyToken: z.string(),
@@ -149,6 +159,11 @@ function defaults(): IntegrationSettings {
       geminiApiUrl: env.gemini.apiUrl,
       geminiInputPricePerMillion: env.gemini.inputPricePerMillion,
       geminiOutputPricePerMillion: env.gemini.outputPricePerMillion,
+      hetznerApiKey: env.hetzner.apiKey,
+      hetznerModel: env.hetzner.model,
+      hetznerApiUrl: env.hetzner.apiUrl,
+      hetznerInputPricePerMillion: env.hetzner.inputPricePerMillion,
+      hetznerOutputPricePerMillion: env.hetzner.outputPricePerMillion,
     },
     meta: {
       verifyToken: env.meta.verifyToken,

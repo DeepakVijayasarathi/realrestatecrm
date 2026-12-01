@@ -18,7 +18,7 @@ interface WhatsAppSettings {
   statusWebhookSecret: string;
 }
 interface OpenAiSettings {
-  provider: "openai" | "gemini";
+  provider: "openai" | "gemini" | "hetzner";
   apiKey: string;
   model: string;
   apiUrl: string;
@@ -29,6 +29,11 @@ interface OpenAiSettings {
   geminiApiUrl: string;
   geminiInputPricePerMillion: number;
   geminiOutputPricePerMillion: number;
+  hetznerApiKey: string;
+  hetznerModel: string;
+  hetznerApiUrl: string;
+  hetznerInputPricePerMillion: number;
+  hetznerOutputPricePerMillion: number;
 }
 interface MetaSettings {
   verifyToken: string;
@@ -185,6 +190,7 @@ export default function IntegrationsPanel() {
             <Select value={openai.form.provider} onChange={(e) => openai.set("provider", e.target.value as OpenAiSettings["provider"])}>
               <option value="openai">OpenAI</option>
               <option value="gemini">Google Gemini</option>
+              <option value="hetzner">Hetzner Inference API (EU)</option>
             </Select>
           </Field>
         </div>
@@ -236,6 +242,21 @@ export default function IntegrationsPanel() {
                 <Input type="number" step="any" min={0} value={openai.form.geminiOutputPricePerMillion} onChange={(e) => openai.set("geminiOutputPricePerMillion", Number(e.target.value) || 0)} />
               </Field>
             </div>
+          </div>
+        )}
+        {openai.form.provider === "hetzner" && (
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Inference Token"><Input type="password" value={openai.form.hetznerApiKey} onChange={(e) => openai.set("hetznerApiKey", e.target.value)} placeholder="Hetzner inference token" /></Field>
+            <Field label="Model">
+              <Input list="hetzner-models" value={openai.form.hetznerModel} onChange={(e) => openai.set("hetznerModel", e.target.value)} />
+              <datalist id="hetzner-models"><option value="zai-org/GLM-5.3-Flash" /><option value="zai-org/GLM-5.3" /><option value="Aleph-Alpha/Kolibri-1" /></datalist>
+            </Field>
+            <Field label="API URL"><Input value={openai.form.hetznerApiUrl} onChange={(e) => openai.set("hetznerApiUrl", e.target.value)} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Input $ / 1M tokens"><Input type="number" step="any" min={0} value={openai.form.hetznerInputPricePerMillion} onChange={(e) => openai.set("hetznerInputPricePerMillion", Number(e.target.value) || 0)} /></Field>
+              <Field label="Output $ / 1M tokens"><Input type="number" step="any" min={0} value={openai.form.hetznerOutputPricePerMillion} onChange={(e) => openai.set("hetznerOutputPricePerMillion", Number(e.target.value) || 0)} /></Field>
+            </div>
+            <p className="text-xs text-slate-500 sm:col-span-2">OpenAI-compatible inference hosted in Hetzner&apos;s EU data centres with zero data retention. Create a consumption-capped token in Hetzner Console.</p>
           </div>
         )}
         <SaveBar busy={openai.busy} saved={openai.saved} error={openai.error} onSave={openai.save} />

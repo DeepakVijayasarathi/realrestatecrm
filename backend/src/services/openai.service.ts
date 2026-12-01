@@ -62,6 +62,35 @@ async function askOpenAi(settings: OpenAiSettings, messages: ChatMessage[]): Pro
   };
 }
 
+/** Hetzner implements OpenAI Chat Completions but uses its own token and model catalog. */
+async function askHetzner(settings: OpenAiSettings, messages: ChatMessage[]): Promise<AiResponse> {
+  if (!settings.hetznerApiKey) {
+    throw badRequest("AI features are not configured — set a Hetzner Inference Token in Settings → Integrations");
+  }
+  const res = await fetch(settings.hetznerApiUrl, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${settings.hetznerApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: settings.hetznerModel, messages, temperature: 0.6 }),
+  });
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+    error?: { message?: string } | string;
+  };
+  if (!res.ok || data.error) {
+    const message = typeof data.error === "string" ? data.error : data.error?.message;
+    throw badRequest(`Hetzner AI request failed: ${message ?? `HTTP ${res.status}`}`);
+  }
+  const text = data.choices?.[0]?.message?.content;
+  if (!text) throw badRequest("Hetzner AI returned an empty response");
+  const promptTokens = data.usage?.prompt_tokens ?? 0;
+  const completionTokens = data.usage?.completion_tokens ?? 0;
+  return { text, model: settings.hetznerModel, usage: {
+    promptTokens, completionTokens, totalTokens: data.usage?.total_tokens ?? promptTokens + completionTokens,
+    estimatedCostUsd: (promptTokens / 1_000_000) * settings.hetznerInputPricePerMillion + (completionTokens / 1_000_000) * settings.hetznerOutputPricePerMillion,
+  } };
+}
+
 /** Google Gemini (generateContent) — a different request/response shape from OpenAI's
  * chat completions: the system prompt is its own top-level field rather than a message
  * with role "system", and there's no "model" role in the conversation array here since
@@ -122,5 +151,7 @@ async function askGemini(settings: OpenAiSettings, messages: ChatMessage[]): Pro
  * set, so the caller gets a clear message instead of a silent failure. */
 export async function askAI(messages: ChatMessage[]): Promise<AiResponse> {
   const settings = (await getIntegrationSettings()).openai;
-  return settings.provider === "gemini" ? askGemini(settings, messages) : askOpenAi(settings, messages);
+  if (settings.provider === "gemini") return askGemini(settings, messages);
+  if (settings.provider === "hetzner") return askHetzner(settings, messages);
+  return askOpenAi(settings, messages);
 }

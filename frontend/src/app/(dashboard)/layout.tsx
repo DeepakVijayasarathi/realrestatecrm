@@ -49,6 +49,7 @@ const NAV_SECTIONS = [
       { href: "/properties", label: "Properties Inventory", icon: BuildingIcon, roles: null },
       { href: "/partners", label: "Partner Network", icon: BriefcaseIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE", "PARTNER_USER"] },
       { href: "/site-visits", label: "Site Visits & Appts", icon: CalendarIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE"] },
+      { href: "/agency", label: "Agency Operations", icon: BriefcaseIcon, roles: ["SALES_MANAGER"] },
     ],
   },
   {
@@ -63,6 +64,7 @@ const NAV_SECTIONS = [
     items: [
       { href: "/pipeline", label: "Pipeline Board", icon: KanbanIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE"] },
       { href: "/reports", label: "Reports", icon: TrendingUpIcon, roles: ["SALES_MANAGER"] },
+      { href: "/marketing", label: "AI Marketing Studio", icon: TrendingUpIcon, roles: ["SALES_MANAGER"] },
     ],
   },
   {

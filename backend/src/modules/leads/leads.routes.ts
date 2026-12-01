@@ -119,10 +119,14 @@ const webhookRateLimit = rateLimitByIp(120, 10 * 60 * 1000);
 
 router.post("/capture", captureRateLimit, validate(captureLeadSchema), async (req, res, next) => {
   try {
-    const { email, ...rest } = req.body;
+    const { email, campaignId, utmSource, utmMedium, utmCampaign, utmContent, utmTerm, landingUrl, ...rest } = req.body;
     const lead = await prisma.lead.create({
       data: { ...rest, email: email || null, whatsappNumber: rest.whatsappNumber || rest.mobile },
     });
+    const campaign = campaignId
+      ? await prisma.marketingCampaign.findUnique({ where: { id: campaignId } })
+      : utmCampaign ? await prisma.marketingCampaign.findFirst({ where: { utmCampaign } }) : null;
+    if (campaign) await prisma.marketingTouch.create({ data: { campaignId: campaign.id, leadId: lead.id, event: "LEAD", source: utmSource || null, medium: utmMedium || null, content: utmContent || null, term: utmTerm || null, landingUrl: landingUrl || null } });
     await logActivity(lead.id, null, ActivityType.LEAD_CREATED, `Lead captured from ${lead.source}`);
     // Alert all managers so the lead gets assigned quickly
     const managers = await prisma.user.findMany({
@@ -149,6 +153,8 @@ router.post("/capture", captureRateLimit, validate(captureLeadSchema), async (re
 async function createWebhookLead(data: {
   fullName: string; mobile: string; email?: string | null; source: keyof typeof LeadSource;
   requirementNotes?: string | null; whatsappNumber?: string | null;
+  campaignId?: string | null; utmSource?: string | null; utmMedium?: string | null;
+  utmCampaign?: string | null; utmContent?: string | null; utmTerm?: string | null; landingUrl?: string | null;
 }) {
   const lead = await prisma.lead.create({
     data: {
@@ -160,6 +166,10 @@ async function createWebhookLead(data: {
       source: LeadSource[data.source],
     },
   });
+  const campaign = data.campaignId
+    ? await prisma.marketingCampaign.findUnique({ where: { id: data.campaignId } })
+    : data.utmCampaign ? await prisma.marketingCampaign.findFirst({ where: { utmCampaign: data.utmCampaign } }) : null;
+  if (campaign) await prisma.marketingTouch.create({ data: { campaignId: campaign.id, leadId: lead.id, event: "LEAD", source: data.utmSource, medium: data.utmMedium, content: data.utmContent, term: data.utmTerm, landingUrl: data.landingUrl } });
   await logActivity(lead.id, null, ActivityType.LEAD_CREATED, `Lead captured from ${lead.source}`);
   const managers = await prisma.user.findMany({
     where: { role: { in: [Role.SALES_MANAGER, Role.SUPER_ADMIN] }, isActive: true },
@@ -187,6 +197,9 @@ const websiteWebhookSchema = z.object({
   email: z.string().optional(),
   message: z.string().optional(),
   formName: z.string().optional(),
+  campaignId: z.string().optional(), utmSource: z.string().optional(), utmMedium: z.string().optional(),
+  utmCampaign: z.string().optional(), utmContent: z.string().optional(), utmTerm: z.string().optional(),
+  landingUrl: z.string().optional(),
 }).refine((d) => !!(d.name || d.fullName), { message: "name (or fullName) is required" })
   .refine((d) => !!(d.phone || d.mobile), { message: "phone (or mobile) is required" });
 
@@ -203,6 +216,9 @@ router.post(
         mobile: (b.phone || b.mobile)!,
         email: b.email,
         source: "WEBSITE_FORM",
+        campaignId: b.campaignId, utmSource: b.utmSource, utmMedium: b.utmMedium,
+        utmCampaign: b.utmCampaign, utmContent: b.utmContent, utmTerm: b.utmTerm,
+        landingUrl: b.landingUrl,
         requirementNotes: [b.formName ? `Form: ${b.formName}` : null, b.message || null].filter(Boolean).join(" — ") || null,
       });
       res.status(201).json({ data: { id: lead.id }, message: "Lead received" });
@@ -563,7 +579,7 @@ router.get("/:id", async (req, res, next) => {
       });
     }
 
-    const [notes, activities, pipelineHistory, whatsappLogs, inboundMessages, partnerShares, matches] = await Promise.all([
+    const [notes, activities, pipelineHistory, whatsappLogs, inboundMessages, partnerShares, matches, aiInsight] = await Promise.all([
       prisma.leadNote.findMany({
         where: { leadId: lead.id },
         include: { author: { select: { name: true } } },
@@ -599,8 +615,9 @@ router.get("/:id", async (req, res, next) => {
         include: { property: { include: { images: true } } },
         orderBy: { score: "desc" },
       }),
+      prisma.leadAiInsight.findUnique({ where: { leadId: lead.id } }),
     ]);
-    res.json({ data: { ...lead, notes, activities, pipelineHistory, whatsappLogs, inboundMessages, partnerShares, shortlist: matches } });
+    res.json({ data: { ...lead, notes, activities, pipelineHistory, whatsappLogs, inboundMessages, partnerShares, shortlist: matches, aiInsight } });
   } catch (err) {
     next(err);
   }

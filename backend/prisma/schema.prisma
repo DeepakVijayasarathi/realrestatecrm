@@ -133,6 +133,69 @@ enum MessageStatus {
   FAILED
 }
 
+enum DealStatus {
+  DRAFT
+  OFFER
+  NEGOTIATION
+  TOKEN_PAID
+  AGREEMENT
+  LOAN_PROCESSING
+  REGISTRATION_SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum MarketingChannel {
+  FACEBOOK
+  INSTAGRAM
+  GOOGLE_ADS
+  WHATSAPP
+  EMAIL
+  YOUTUBE
+  WEBSITE
+  PORTAL
+  OFFLINE
+  REFERRAL
+  OTHER
+}
+
+enum ContentStatus {
+  DRAFT
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
 enum ActivityType {
   LEAD_CREATED
   LEAD_UPDATED
@@ -187,9 +250,16 @@ model User {
   shortlists         PropertyMatch[]
   blogPosts          BlogPost[]
   aiUsageLogs        AiUsageLog[]
+  branch             Branch?             @relation(fields: [branchId], references: [id])
+  branchId           String?
+  managedDeals       Deal[]               @relation("DealAgent")
+  agentTargets       AgentTarget[]
+  commissions        AgentCommission[]
+  verifiedDocuments AgencyDocument[]     @relation("DocumentVerifier")
 
   @@index([role])
   @@index([partnerCompanyId])
+  @@index([branchId])
 }
 
 model AuditLog {
@@ -247,6 +317,11 @@ model Lead {
   whatsappLogs    WhatsAppLog[]
   inboundMessages WhatsAppInboundMessage[]
   partnerShares   PartnerLeadShare[]
+  branch          Branch?            @relation(fields: [branchId], references: [id])
+  branchId        String?
+  deals           Deal[]
+  marketingTouches MarketingTouch[]
+  aiInsight        LeadAiInsight?
 
   @@index([source])
   @@index([status])
@@ -255,6 +330,7 @@ model Lead {
   @@index([partnerCompanyId])
   @@index([followUpAt])
   @@index([createdAt])
+  @@index([branchId])
 }
 
 model LeadNote {
@@ -334,6 +410,11 @@ model Property {
   images     PropertyImage[]
   matches    PropertyMatch[]
   viewEvents PropertyViewEvent[]
+  owner      PropertyOwner?      @relation(fields: [ownerId], references: [id])
+  ownerId    String?
+  branch     Branch?             @relation(fields: [branchId], references: [id])
+  branchId   String?
+  deals      Deal[]
 
   @@index([type])
   @@index([category])
@@ -341,6 +422,160 @@ model Property {
   @@index([location])
   @@index([price])
   @@index([createdAt])
+  @@index([ownerId])
+  @@index([branchId])
+}
+
+// Agency operations: owner relationships, branches, transactions and money movement.
+model Branch {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  phone     String?
+  email     String?
+  address   String?
+  city      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users      User[]
+  leads      Lead[]
+  properties Property[]
+  deals      Deal[]
+}
+
+model PropertyOwner {
+  id                 String   @id @default(cuid())
+  name               String
+  phone              String
+  whatsapp           String?
+  email              String?
+  address            String?
+  kycStatus          DocumentStatus @default(PENDING)
+  brokeragePercent   Decimal? @db.Decimal(5, 2)
+  agreementType      String?
+  agreementExpiresAt DateTime?
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  properties Property[]
+  documents  AgencyDocument[]
+
+  @@index([phone])
+  @@index([agreementExpiresAt])
+}
+
+model Deal {
+  id                 String     @id @default(cuid())
+  reference          String     @unique
+  status             DealStatus @default(DRAFT)
+  lead               Lead       @relation(fields: [leadId], references: [id])
+  leadId             String
+  property           Property   @relation(fields: [propertyId], references: [id])
+  propertyId         String
+  agent              User       @relation("DealAgent", fields: [agentId], references: [id])
+  agentId            String
+  branch             Branch?    @relation(fields: [branchId], references: [id])
+  branchId           String?
+  agreedValue        Decimal    @db.Decimal(14, 2)
+  currency           String     @default("INR")
+  brokerageAmount    Decimal?   @db.Decimal(14, 2)
+  tokenAmount        Decimal?   @db.Decimal(14, 2)
+  expectedCloseAt    DateTime?
+  registrationAt     DateTime?
+  lostReason         String?
+  notes              String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  payments    DealPayment[]
+  commissions AgentCommission[]
+  documents   AgencyDocument[]
+
+  @@index([status])
+  @@index([leadId])
+  @@index([propertyId])
+  @@index([agentId])
+  @@index([branchId])
+  @@index([expectedCloseAt])
+}
+
+model DealPayment {
+  id          String        @id @default(cuid())
+  deal        Deal          @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  dealId      String
+  label       String
+  amount      Decimal       @db.Decimal(14, 2)
+  paidAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  status      PaymentStatus @default(PENDING)
+  dueAt       DateTime?
+  paidAt      DateTime?
+  reference   String?
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([dealId])
+  @@index([status, dueAt])
+}
+
+model AgentCommission {
+  id        String           @id @default(cuid())
+  deal      Deal             @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  dealId    String
+  agent     User             @relation(fields: [agentId], references: [id])
+  agentId   String
+  amount    Decimal          @db.Decimal(14, 2)
+  status    CommissionStatus @default(PENDING)
+  approvedAt DateTime?
+  paidAt    DateTime?
+  notes     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([dealId, agentId])
+  @@index([agentId, status])
+}
+
+model AgentTarget {
+  id              String   @id @default(cuid())
+  agent           User     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId         String
+  month           DateTime
+  leadTarget      Int      @default(0)
+  visitTarget     Int      @default(0)
+  dealTarget      Int      @default(0)
+  revenueTarget   Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([agentId, month])
+  @@index([month])
+}
+
+model AgencyDocument {
+  id           String         @id @default(cuid())
+  name         String
+  type         String
+  url          String?
+  status       DocumentStatus @default(PENDING)
+  expiresAt    DateTime?
+  owner        PropertyOwner? @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId      String?
+  deal         Deal?          @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  dealId       String?
+  verifiedBy   User?          @relation("DocumentVerifier", fields: [verifiedById], references: [id])
+  verifiedById String?
+  verifiedAt   DateTime?
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([ownerId])
+  @@index([dealId])
+  @@index([status, expiresAt])
 }
 
 // Lightweight engagement tracking — one row per property-detail view, used for
@@ -543,4 +778,89 @@ model AiUsageLog {
   @@index([userId, createdAt])
   @@index([feature])
   @@index([createdAt])
+}
+
+model MarketingCampaign {
+  id          String           @id @default(cuid())
+  name        String
+  channel     MarketingChannel
+  status      CampaignStatus   @default(DRAFT)
+  objective   String?
+  audience    String?
+  budget      Decimal          @default(0) @db.Decimal(14, 2)
+  spend       Decimal          @default(0) @db.Decimal(14, 2)
+  revenue     Decimal          @default(0) @db.Decimal(14, 2)
+  startAt     DateTime?
+  endAt       DateTime?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  touches MarketingTouch[]
+  content MarketingContent[]
+
+  @@index([status])
+  @@index([channel])
+  @@index([startAt, endAt])
+}
+
+model MarketingTouch {
+  id         String            @id @default(cuid())
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId String
+  lead       Lead?             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId     String?
+  event      String
+  value      Decimal?          @db.Decimal(14, 2)
+  source     String?
+  medium     String?
+  content    String?
+  term       String?
+  landingUrl String?
+  createdAt  DateTime          @default(now())
+
+  @@index([campaignId, createdAt])
+  @@index([leadId])
+  @@index([event])
+}
+
+model MarketingContent {
+  id          String            @id @default(cuid())
+  campaign    MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaignId  String?
+  title       String
+  platform    MarketingChannel
+  format      String
+  language    String             @default("English")
+  body        String
+  callToAction String?
+  status      ContentStatus      @default(DRAFT)
+  generatedByAi Boolean          @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([campaignId])
+  @@index([status])
+}
+
+model LeadAiInsight {
+  id                    String   @id @default(cuid())
+  lead                  Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId                String   @unique
+  score                 Int
+  temperature           String
+  conversionProbability Int
+  nextBestAction        String
+  reasons               String[] @default([])
+  risks                 String[] @default([])
+  model                  String
+  scoredAt               DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([score])
+  @@index([temperature])
 }
