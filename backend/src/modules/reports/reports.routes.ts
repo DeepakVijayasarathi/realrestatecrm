@@ -2,6 +2,8 @@ import { Router } from "express";
 import { LeadStatus, PipelineStage, Prisma, Role } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { requireAuth, requireRole } from "../../middleware/auth";
+import { askAI } from "../../services/openai.service";
+import { audit } from "../../services/audit.service";
 
 const router = Router();
 router.use(requireAuth);
@@ -268,5 +270,17 @@ router.get("/buyer-behavior", requireRole(Role.SALES_MANAGER), async (req, res, 
     next(err);
   }
 });
+
+router.post("/ai-briefing",requireRole(Role.SALES_MANAGER),async(req,res,next)=>{try{
+  const where=dateRange(req as never),now=new Date(),thirtyDaysAgo=new Date(now.getTime()-30*86400000);
+  const [byStage,bySource,byStatus,overdue,unassigned,stale,properties,views,staff]=await Promise.all([
+    prisma.lead.groupBy({by:["stage"],where,_count:true}),prisma.lead.groupBy({by:["source"],where,_count:true}),prisma.lead.groupBy({by:["status"],where,_count:true}),prisma.lead.count({where:{...where,followUpAt:{lt:now},status:{notIn:[LeadStatus.CONVERTED,LeadStatus.CLOSED_LOST,LeadStatus.INVALID]}}}),prisma.lead.count({where:{...where,assignedToId:null,status:{notIn:[LeadStatus.CONVERTED,LeadStatus.CLOSED_LOST,LeadStatus.INVALID]}}}),prisma.lead.count({where:{...where,updatedAt:{lt:new Date(now.getTime()-7*86400000)},status:{notIn:[LeadStatus.CONVERTED,LeadStatus.CLOSED_LOST,LeadStatus.INVALID]}}}),prisma.property.groupBy({by:["status"],_count:true}),prisma.propertyViewEvent.count({where:{createdAt:{gte:thirtyDaysAgo}}}),prisma.user.findMany({where:{role:{in:[Role.SALES_MANAGER,Role.SALES_EXECUTIVE]},isActive:true},select:{name:true,_count:{select:{assignedLeads:true}}}}),
+  ]);
+  const context={period:{from:req.query.from||null,to:req.query.to||null},pipeline:{byStage,byStatus,overdue,unassigned,stale},acquisition:{bySource},inventory:{byStatus:properties,viewsLast30Days:views},team:staff.map(x=>({name:x.name,assignedLeads:x._count.assignedLeads}))};
+  const ai=await askAI([{role:"system",content:"You are a real estate agency operations analyst. Analyse only the aggregate CRM evidence supplied; do not invent market data, revenue, causes, or forecasts not supported by evidence. Return strict JSON: healthScore (0-100), headline, executiveSummary (2-4 sentences), risks (array of objects with title,severity HIGH/MEDIUM/LOW,evidence,action), opportunities (array of objects with title,evidence,action), priorities (array of 3-6 concrete actions), and forecastNote (a cautious evidence-based statement, not a numeric prediction unless derivable). Clearly describe data limitations."},{role:"user",content:JSON.stringify(context)}]);
+  const match=ai.text.match(/\{[\s\S]*\}/);if(!match)throw new Error("AI did not return structured analysis");const parsed=JSON.parse(match[0]);
+  const briefing={healthScore:Math.max(0,Math.min(100,Number(parsed.healthScore)||0)),headline:String(parsed.headline||"CRM operating briefing"),executiveSummary:String(parsed.executiveSummary||""),risks:Array.isArray(parsed.risks)?parsed.risks.slice(0,6):[],opportunities:Array.isArray(parsed.opportunities)?parsed.opportunities.slice(0,6):[],priorities:Array.isArray(parsed.priorities)?parsed.priorities.map(String).slice(0,6):[],forecastNote:String(parsed.forecastNote||""),generatedAt:new Date().toISOString(),model:ai.model};
+  await prisma.aiUsageLog.create({data:{userId:req.user!.id,feature:"executive-insights",model:ai.model,promptTokens:ai.usage.promptTokens,completionTokens:ai.usage.completionTokens,totalTokens:ai.usage.totalTokens,estimatedCostUsd:ai.usage.estimatedCostUsd}});await audit(req.user!.id,"ai_executive_briefing_generated","report",undefined,{model:ai.model,from:req.query.from||null,to:req.query.to||null});res.json({data:briefing});
+}catch(err){next(err);}});
 
 export default router;

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
-import { Button, Card, Input, PageHeader, Spinner } from "@/components/ui";
-import { TrendingUpIcon } from "@/components/icons";
+import { Badge, Button, Card, ErrorBanner, Input, PageHeader, Spinner } from "@/components/ui";
+import { BuildingIcon, SparklesIcon, TrendingUpIcon, UsersIcon, ZapIcon } from "@/components/icons";
 import { fmtDate, labelize } from "@/lib/types";
 
 interface LeadReport {
@@ -28,6 +28,7 @@ interface MonthRow { month: string; total: number; converted: number; pipelineVa
 interface PropertyEngagementRow { propertyId: string; title: string; location: string; status: string; views: number; shortlists: number }
 
 interface BuyerBehavior { repeatInquirers: number; convertedLeadCount: number; avgDecisionDays: number; avgShortlistSize: number }
+interface AiBriefing { healthScore:number; headline:string; executiveSummary:string; risks:{title:string;severity:string;evidence:string;action:string}[]; opportunities:{title:string;evidence:string;action:string}[]; priorities:string[]; forecastNote:string; generatedAt:string; model:string }
 
 export default function ReportsPage() {
   const [from, setFrom] = useState("");
@@ -39,6 +40,9 @@ export default function ReportsPage() {
   const [propertyEngagement, setPropertyEngagement] = useState<PropertyEngagementRow[] | null>(null);
   const [buyerBehavior, setBuyerBehavior] = useState<BuyerBehavior | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [briefing,setBriefing]=useState<AiBriefing|null>(null);
+  const [aiBusy,setAiBusy]=useState(false);
+  const [aiError,setAiError]=useState<string|null>(null);
 
   const load = useCallback(() => {
     const range = qs({ from, to });
@@ -62,11 +66,20 @@ export default function ReportsPage() {
   }, [from, to]);
 
   useEffect(load, [load]);
+  async function generateBriefing(){setAiBusy(true);setAiError(null);try{const r=await api.post<{data:AiBriefing}>(`/reports/ai-briefing${qs({from,to})}`,{});setBriefing(r.data)}catch(e){setAiError(e instanceof Error?e.message:"AI briefing failed")}finally{setAiBusy(false)}}
 
   if (error) return <p className="text-sm text-red-600">{error}</p>;
   if (!leadReport || !staffReport || !partnerReport || !monthly || !propertyEngagement || !buyerBehavior) return <Spinner />;
 
   const maxMonth = Math.max(...monthly.map((m) => m.total), 1);
+  const totalLeads=leadReport.byStatus.reduce((n,x)=>n+x._count,0),converted=leadReport.byStatus.find(x=>x.status==="CONVERTED")?._count||0,lost=leadReport.byStatus.find(x=>x.status==="CLOSED_LOST")?._count||0,pipelineValue=monthly.reduce((sum,m)=>sum+m.pipelineValue,0),maxSource=Math.max(...leadReport.bySource.map(x=>x._count),1),maxStatus=Math.max(...leadReport.byStatus.map(x=>x._count),1);
+  const kpis:{label:string;value:string|number;detail:string;Icon:typeof UsersIcon;tone:string}[]=[
+    {label:"Total leads",value:totalLeads,detail:"Across selected period",Icon:UsersIcon,tone:"from-blue-600 to-cyan-500"},
+    {label:"Converted",value:converted,detail:totalLeads?`${Math.round(converted/totalLeads*1000)/10}% conversion`:"No lead data",Icon:TrendingUpIcon,tone:"from-emerald-600 to-teal-500"},
+    {label:"Lost",value:lost,detail:totalLeads?`${Math.round(lost/totalLeads*1000)/10}% of leads`:"No lead data",Icon:ZapIcon,tone:"from-rose-600 to-orange-500"},
+    {label:"Pipeline value",value:`₹${pipelineValue.toLocaleString('en-IN')}`,detail:"Combined lead budgets",Icon:TrendingUpIcon,tone:"from-violet-600 to-fuchsia-500"},
+    {label:"Inventory traction",value:propertyEngagement.reduce((n,x)=>n+x.views,0),detail:`${propertyEngagement.reduce((n,x)=>n+x.shortlists,0)} shortlists`,Icon:BuildingIcon,tone:"from-amber-500 to-orange-500"},
+  ];
 
   return (
     <div className="space-y-4">
@@ -80,9 +93,15 @@ export default function ReportsPage() {
             <span className="text-slate-400">to</span>
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-auto" />
             {(from || to) && <Button variant="secondary" size="sm" onClick={() => { setFrom(""); setTo(""); }}>Clear</Button>}
+            <Button loading={aiBusy} onClick={generateBriefing}><SparklesIcon className="h-4 w-4"/>AI executive briefing</Button>
           </div>
         }
       />
+      <ErrorBanner message={aiError}/>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{kpis.map(({label,value,detail,Icon,tone})=><Card key={label} className="relative overflow-hidden p-4"><span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${tone}`}/><div className="flex items-start justify-between gap-2"><div><div className="text-xl font-bold tracking-tight text-slate-900">{value}</div><div className="mt-1 text-xs font-semibold text-slate-600">{label}</div></div><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tone} text-white`}><Icon className="h-4 w-4"/></span></div><p className="mt-3 text-[11px] text-slate-400">{detail}</p></Card>)}</div>
+
+      {briefing&&<Card className="overflow-hidden border-violet-200 shadow-lg shadow-violet-900/5"><div className="bg-gradient-to-r from-slate-950 via-violet-950 to-indigo-950 p-6 text-white"><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center"><div><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.18em] text-violet-300"><SparklesIcon className="h-4 w-4"/>AI executive intelligence</div><h2 className="mt-2 text-2xl font-semibold">{briefing.headline}</h2><p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">{briefing.executiveSummary}</p></div><div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full" style={{background:`conic-gradient(#8b5cf6 ${briefing.healthScore*3.6}deg,rgba(255,255,255,.12) 0)`}}><div className="flex h-[78px] w-[78px] flex-col items-center justify-center rounded-full bg-slate-950"><span className="text-2xl font-bold">{briefing.healthScore}</span><span className="text-[9px] uppercase text-slate-400">Health score</span></div></div></div></div><div className="grid gap-6 p-5 lg:grid-cols-3"><div><h3 className="text-sm font-semibold">Priority actions</h3><ol className="mt-3 space-y-3">{briefing.priorities.map((x,i)=><li key={x} className="flex gap-3 text-sm text-slate-600"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-xs font-bold text-violet-700">{i+1}</span>{x}</li>)}</ol></div><div><h3 className="text-sm font-semibold">Risks requiring attention</h3><div className="mt-3 space-y-3">{briefing.risks.map(x=><div key={x.title} className="rounded-xl border border-rose-100 bg-rose-50/50 p-3"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{x.title}</span><Badge value={x.severity}/></div><p className="mt-1 text-xs text-slate-500">{x.evidence}</p><p className="mt-2 text-xs font-medium text-rose-700">Action: {x.action}</p></div>)}</div></div><div><h3 className="text-sm font-semibold">Growth opportunities</h3><div className="mt-3 space-y-3">{briefing.opportunities.map(x=><div key={x.title} className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3"><div className="text-sm font-semibold">{x.title}</div><p className="mt-1 text-xs text-slate-500">{x.evidence}</p><p className="mt-2 text-xs font-medium text-emerald-700">Action: {x.action}</p></div>)}</div></div></div><div className="border-t bg-slate-50 px-5 py-3 text-xs text-slate-500"><strong>Outlook:</strong> {briefing.forecastNote}<span className="ml-2 text-slate-400">· {briefing.model} · {fmtDate(briefing.generatedAt,true)}</span></div></Card>}
 
       {/* Monthly trend */}
       <Card className="p-4">
@@ -115,33 +134,9 @@ export default function ReportsPage() {
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="p-4">
-          <h3 className="mb-3 text-sm font-semibold">Leads by source</h3>
-          <table className="w-full text-sm">
-            <tbody>
-              {leadReport.bySource.map((r) => (
-                <tr key={r.source} className="border-b border-slate-100">
-                  <td className="py-1.5 text-slate-600">{labelize(r.source)}</td>
-                  <td className="py-1.5 text-right font-medium">{r._count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <Card className="p-5"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Acquisition channels</h3><span className="text-xs text-slate-400">Lead volume</span></div><div className="mt-5 space-y-4">{leadReport.bySource.sort((a,b)=>b._count-a._count).map(r=><div key={r.source}><div className="mb-1.5 flex justify-between text-xs"><span className="font-medium text-slate-600">{labelize(r.source)}</span><span className="font-semibold">{r._count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-gold-400" style={{width:`${r._count/maxSource*100}%`}}/></div></div>)}</div></Card>
 
-        <Card className="p-4">
-          <h3 className="mb-3 text-sm font-semibold">Leads by status</h3>
-          <table className="w-full text-sm">
-            <tbody>
-              {leadReport.byStatus.map((r) => (
-                <tr key={r.status} className="border-b border-slate-100">
-                  <td className="py-1.5 text-slate-600">{labelize(r.status)}</td>
-                  <td className="py-1.5 text-right font-medium">{r._count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <Card className="p-5"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Pipeline distribution</h3><span className="text-xs text-slate-400">Current status</span></div><div className="mt-5 space-y-3">{leadReport.byStatus.sort((a,b)=>b._count-a._count).map((r,i)=><div key={r.status} className="flex items-center gap-3"><span className="w-28 truncate text-xs font-medium text-slate-600">{labelize(r.status)}</span><div className="h-7 flex-1 overflow-hidden rounded-lg bg-slate-100"><div className="flex h-full items-center rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2 text-[10px] font-bold text-white" style={{width:`${Math.max(r._count/maxStatus*100,8)}%`}}>{r._count}</div></div><span className="w-10 text-right text-xs text-slate-400">{totalLeads?Math.round(r._count/totalLeads*100):0}%</span></div>)}</div></Card>
       </div>
 
       {/* Staff performance */}
