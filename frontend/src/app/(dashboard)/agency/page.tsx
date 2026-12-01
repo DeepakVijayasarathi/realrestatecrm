@@ -32,6 +32,8 @@ export default function AgencyPage() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<"owner"|"branch"|"deal"|"payment"|"commission"|null>(null);
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
+  const [editingOwnerId, setEditingOwnerId] = useState<string | null>(null);
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
   const [ownerForm, setOwnerForm] = useState({ ...ownerBlank });
   const [branchForm, setBranchForm] = useState({ ...branchBlank });
   const [dealForm, setDealForm] = useState({ ...dealBlank });
@@ -64,15 +66,23 @@ export default function AgencyPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load form options"); }
   }
   async function openDeal() { await loadPickers(); setDealForm({ ...dealBlank }); setModal("deal"); }
-  async function save(path: string, body: unknown) {
+  async function save(path: string, body: unknown, method: "post"|"put" = "post") {
     setBusy(true); setError(null);
-    try { await api.post(path, body); setModal(null); await load(); }
+    try { await api[method](path, body); setModal(null); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
   }
   async function changeDealStatus(deal: Deal, status: string) {
     try { await api.put(`/agency/deals/${deal.id}`, { status }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Update failed"); }
+  }
+  async function updatePayment(id: string, status: string) {
+    try { await api.put(`/agency/payments/${id}`, { status, ...(status === "PAID" ? { paidAt: new Date().toISOString() } : {}) }); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Collection update failed"); }
+  }
+  async function updateCommission(id: string, status: string) {
+    try { await api.put(`/agency/commissions/${id}/status`, { status }); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Commission update failed"); }
   }
 
   if (loading && !summary) return <Spinner />;
@@ -104,6 +114,10 @@ export default function AgencyPage() {
       {deals.length === 0 ? <EmptyState message="No deals created yet." /> : <div className="divide-y divide-slate-100">{deals.map((d) => <div key={d.id} className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-medium">{d.reference} · {d.property.title}</div><div className="text-sm text-slate-500">{d.lead.fullName} · {d.agent.name} · {d.property.location}</div><div className="mt-1 text-xs text-slate-400">Expected {fmtDate(d.expectedCloseAt)} · {d.branch?.name ?? "No branch"}</div></div><div className="text-right"><div className="font-semibold">{fmtMoney(d.agreedValue,d.currency)}</div><Select className="mt-1 w-auto" value={d.status} onChange={(e) => changeDealStatus(d,e.target.value)}>{dealStatuses.map((s)=><option value={s} key={s}>{labelize(s)}</option>)}</Select></div></div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><Badge value={`${d.payments.length} payments`} /><Badge value={`${d.commissions.length} commissions`} /><span>Brokerage: {fmtMoney(d.brokerageAmount,d.currency)}</span><Button size="sm" variant="secondary" onClick={() => { setSelectedDeal(d); setPaymentForm({ label:"Brokerage collection",amount:String(d.brokerageAmount??""),paidAmount:"",status:"PENDING",dueAt:"",reference:""}); setModal("payment"); }}>Add collection</Button><Button size="sm" variant="secondary" onClick={async () => { await loadPickers(); setSelectedDeal(d); setCommissionForm({agentId:d.agent.id,amount:"",status:"PENDING",notes:""}); setModal("commission"); }}>Set commission</Button></div>
+        {(d.payments.length > 0 || d.commissions.length > 0) && <div className="mt-3 grid gap-3 rounded-xl bg-slate-50 p-3 lg:grid-cols-2">
+          <div><div className="mb-2 text-xs font-semibold uppercase text-slate-500">Collections</div>{d.payments.length === 0 ? <p className="text-xs text-slate-400">None recorded</p> : d.payments.map((p) => <div key={p.id} className="mb-2 flex items-center justify-between gap-2 text-xs"><span>{p.label} · {fmtMoney(p.paidAmount,d.currency)} / {fmtMoney(p.amount,d.currency)}</span><Select className="w-auto py-1" value={p.status} onChange={(e)=>updatePayment(p.id,e.target.value)}>{["PENDING","PARTIAL","PAID","OVERDUE","CANCELLED"].map((x)=><option key={x}>{x}</option>)}</Select></div>)}</div>
+          <div><div className="mb-2 text-xs font-semibold uppercase text-slate-500">Commissions</div>{d.commissions.length === 0 ? <p className="text-xs text-slate-400">None recorded</p> : d.commissions.map((c) => <div key={c.id} className="mb-2 flex items-center justify-between gap-2 text-xs"><span>{c.agent.name} · {fmtMoney(c.amount,d.currency)}</span><Select className="w-auto py-1" value={c.status} onChange={(e)=>updateCommission(c.id,e.target.value)}>{["PENDING","APPROVED","PAID","CANCELLED"].map((x)=><option key={x}>{x}</option>)}</Select></div>)}</div>
+        </div>}
       </div>)}</div>}
     </Card>}
 
