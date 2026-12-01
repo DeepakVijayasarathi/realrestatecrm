@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, resolveMediaUrl } from "@/lib/api";
 import { Button, Card, ErrorBanner, Field, Input } from "@/components/ui";
 
 function ResetForm() {
@@ -76,15 +76,18 @@ function ResetForm() {
 }
 
 export default function ResetPasswordPage() {
+  const [branding, setBranding] = useState({ appName: "Thanjai Property", logoUrl: null as string | null });
+  useEffect(() => { api.get<{data:Partial<typeof branding>}>("/settings/branding/public").then((r)=>setBranding((b)=>({...b,...r.data}))).catch(()=>{}); }, []);
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -top-40 left-1/2 h-[480px] w-[720px] -translate-x-1/2 rounded-full bg-brand-700/30 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-72 w-72 rounded-full bg-gold-500/10 blur-3xl" />
       </div>
-      <Suspense>
-        <ResetForm />
-      </Suspense>
+      <div className="relative flex w-full flex-col items-center gap-5">
+        {branding.logoUrl ? <div className="rounded-2xl bg-white px-5 py-3 shadow-lg"><img src={resolveMediaUrl(branding.logoUrl)} alt={branding.appName} className="h-14 max-w-56 object-contain"/></div> : <div className="text-lg font-semibold text-white">{branding.appName}</div>}
+        <Suspense><ResetForm /></Suspense>
+      </div>
     </div>
   );
 }

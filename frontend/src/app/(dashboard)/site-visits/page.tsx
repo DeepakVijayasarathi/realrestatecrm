@@ -1,85 +1,25 @@
 "use client";
-
-import { useCallback, useEffect, useState } from "react";
+import {FormEvent,useCallback,useEffect,useMemo,useState} from "react";
 import Link from "next/link";
-import { api, qs } from "@/lib/api";
-import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "@/components/ui";
-import { CalendarIcon } from "@/components/icons";
-import { Lead, Paginated, fmtDate, labelize } from "@/lib/types";
-
-function isPast(iso?: string | null) {
-  return !!iso && new Date(iso).getTime() < Date.now();
-}
-
-export default function SiteVisitsPage() {
-  const [result, setResult] = useState<Paginated<Lead> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    api
-      .get<Paginated<Lead>>(`/leads${qs({ hasFollowUp: "true", sort: "followUpAt:asc", pageSize: 50 })}`)
-      .then((res) => { setResult(res); setError(null); })
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load appointments"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const leads = result?.data ?? [];
-  const upcoming = leads.filter((l) => !isPast(l.followUpAt));
-  const overdue = leads.filter((l) => isPast(l.followUpAt));
-
-  return (
-    <div className="space-y-4">
-      <PageHeader icon={CalendarIcon} title="Site Visits & Appointments" subtitle="Every lead with a scheduled follow-up or site visit, earliest first" />
-
-      <ErrorBanner message={error} />
-
-      <Card>
-        {loading ? (
-          <Spinner />
-        ) : leads.length === 0 ? (
-          <EmptyState message="No appointments scheduled. Set a follow-up date on a lead to see it here." />
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {overdue.length > 0 && (
-              <div className="bg-red-50/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-red-600">
-                Overdue ({overdue.length})
-              </div>
-            )}
-            {overdue.map((lead) => <VisitRow key={lead.id} lead={lead} overdue />)}
-            {upcoming.length > 0 && (
-              <div className="bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Upcoming ({upcoming.length})
-              </div>
-            )}
-            {upcoming.map((lead) => <VisitRow key={lead.id} lead={lead} />)}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-function VisitRow({ lead, overdue }: { lead: Lead; overdue?: boolean }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50">
-      <div className="min-w-0">
-        <Link href={`/leads/${lead.id}`} className="font-medium text-brand-700 hover:underline">
-          {lead.fullName}
-        </Link>
-        <div className="text-xs text-slate-500">
-          {lead.mobile} · {labelize(lead.propertyType)}{lead.bedrooms != null ? ` · ${lead.bedrooms}BR` : ""} · {lead.preferredArea || lead.city || "—"}
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <Badge value={lead.status} />
-        <span className={`text-sm font-medium ${overdue ? "text-red-600" : "text-slate-700"}`}>
-          {fmtDate(lead.followUpAt, true)}
-        </span>
-      </div>
-    </div>
-  );
+import {api,qs} from "@/lib/api";
+import {Badge,Button,Card,EmptyState,ErrorBanner,Field,Input,Modal,PageHeader,Select,Spinner,Textarea} from "@/components/ui";
+import {CalendarIcon} from "@/components/icons";
+import {Lead,Paginated,User,fmtDate} from "@/lib/types";
+type Status="OPEN"|"IN_PROGRESS"|"COMPLETED"|"CANCELLED";
+type Visit={id:string;title:string;description?:string|null;status:Status;priority:string;dueAt?:string|null;lead:{id:string;fullName:string;mobile:string;whatsappNumber?:string|null};assignee:{id:string;name:string}};
+type Form={leadId:string;assigneeId:string;title:string;dueAt:string;priority:string;description:string};
+const blank:Form={leadId:"",assigneeId:"",title:"Site visit",dueAt:"",priority:"HIGH",description:""};
+const local=(v?:string|null)=>v?new Date(new Date(v).getTime()-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):"";
+export default function SiteVisitsPage(){
+ const [visits,setVisits]=useState<Visit[]>([]),[leads,setLeads]=useState<Lead[]>([]),[staff,setStaff]=useState<User[]>([]);const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);const [filter,setFilter]=useState<"ALL"|Status>("ALL"),[open,setOpen]=useState(false),[editing,setEditing]=useState<Visit|null>(null);const [form,setForm]=useState<Form>(blank);
+ const load=useCallback(async()=>{setLoading(true);try{setVisits((await api.get<{data:Visit[]}>("/operations/tasks?type=SITE_VISIT")).data);setError(null)}catch(e){setError(e instanceof Error?e.message:"Failed to load visits")}finally{setLoading(false)}},[]);useEffect(()=>{load()},[load]);
+ async function options(){if(leads.length)return;try{const [l,u]=await Promise.all([api.get<Paginated<Lead>>(`/leads${qs({pageSize:100})}`),api.get<{data:User[]}>("/users?active=true")]);setLeads(l.data);setStaff(u.data.filter(x=>["SALES_MANAGER","SALES_EXECUTIVE"].includes(x.role)))}catch(e){setError(e instanceof Error?e.message:"Could not load form options")}}
+ async function create(){await options();setEditing(null);setForm(blank);setOpen(true)}async function edit(v:Visit){await options();setEditing(v);setForm({leadId:v.lead.id,assigneeId:v.assignee.id,title:v.title,dueAt:local(v.dueAt),priority:v.priority,description:v.description||""});setOpen(true)}
+ async function save(e:FormEvent){e.preventDefault();setBusy(true);try{const body={...form,type:"SITE_VISIT",dueAt:new Date(form.dueAt).toISOString()};editing?await api.put(`/operations/tasks/${editing.id}`,body):await api.post("/operations/tasks",body);setOpen(false);await load()}catch(e){setError(e instanceof Error?e.message:"Could not save appointment")}finally{setBusy(false)}}
+ async function status(v:Visit,s:Status){setBusy(true);try{await api.put(`/operations/tasks/${v.id}`,{status:s});await load()}catch(e){setError(e instanceof Error?e.message:"Could not update appointment")}finally{setBusy(false)}}
+ const now=Date.now(),shown=filter==="ALL"?visits:visits.filter(v=>v.status===filter);const m=useMemo(()=>({today:visits.filter(v=>v.dueAt&&new Date(v.dueAt).toDateString()===new Date().toDateString()&&!['COMPLETED','CANCELLED'].includes(v.status)).length,upcoming:visits.filter(v=>v.dueAt&&+new Date(v.dueAt)>=now&&!['COMPLETED','CANCELLED'].includes(v.status)).length,overdue:visits.filter(v=>v.dueAt&&+new Date(v.dueAt)<now&&!['COMPLETED','CANCELLED'].includes(v.status)).length,completed:visits.filter(v=>v.status==='COMPLETED').length}),[visits,now]);
+ return <div className="space-y-5"><PageHeader icon={CalendarIcon} title="Site Visits & Appointments" subtitle="Schedule, assign, track and complete every property visit" actions={<Button onClick={create}>+ Schedule visit</Button>}/><ErrorBanner message={error}/>
+ <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Today",m.today,"text-blue-700"],["Upcoming",m.upcoming,"text-emerald-700"],["Overdue",m.overdue,"text-red-700"],["Completed",m.completed,"text-violet-700"]].map(([a,b,c])=><Card key={String(a)} className="p-4"><div className={`text-2xl font-bold ${c}`}>{b}</div><div className="text-xs font-medium text-slate-500">{a}</div></Card>)}</div>
+ <Card><div className="flex flex-wrap gap-2 border-b border-slate-100 p-3">{(["ALL","OPEN","IN_PROGRESS","COMPLETED","CANCELLED"] as const).map(x=><Button key={x} size="sm" variant={filter===x?"primary":"ghost"} onClick={()=>setFilter(x)}>{x.replaceAll("_"," ")} ({x==="ALL"?visits.length:visits.filter(v=>v.status===x).length})</Button>)}</div>{loading?<Spinner/>:!shown.length?<EmptyState message="No visits here. Schedule the first appointment to begin."/>:<div className="divide-y divide-slate-100">{shown.map(v=>{const overdue=v.dueAt&&+new Date(v.dueAt)<now&&!['COMPLETED','CANCELLED'].includes(v.status),phone=v.lead.whatsappNumber||v.lead.mobile;return <div key={v.id} className="p-4 hover:bg-slate-50/70"><div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center"><div><div className="flex flex-wrap items-center gap-2"><Link href={`/leads/${v.lead.id}`} className="font-semibold text-brand-700 hover:underline">{v.lead.fullName}</Link><Badge value={v.status}/><Badge value={v.priority}/>{overdue&&<span className="text-xs font-semibold text-red-600">OVERDUE</span>}</div><div className="mt-1 text-sm text-slate-700">{v.title}</div><div className="mt-1 flex flex-wrap gap-x-4 text-xs text-slate-500"><span>{fmtDate(v.dueAt,true)}</span><span>Agent: {v.assignee.name}</span><span>{v.lead.mobile}</span></div>{v.description&&<p className="mt-2 text-sm text-slate-500">{v.description}</p>}</div><div className="flex flex-wrap gap-2"><a href={`https://wa.me/${phone.replace(/\D/g,"")}?text=${encodeURIComponent(`Reminder: your property site visit is scheduled for ${fmtDate(v.dueAt,true)}.`)}`} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">WhatsApp</Button></a><Button size="sm" variant="secondary" onClick={()=>edit(v)}>Edit / reschedule</Button>{v.status==='OPEN'&&<Button size="sm" disabled={busy} onClick={()=>status(v,'IN_PROGRESS')}>Start</Button>}{v.status==='IN_PROGRESS'&&<Button size="sm" disabled={busy} onClick={()=>status(v,'COMPLETED')}>Complete</Button>}{!['COMPLETED','CANCELLED'].includes(v.status)&&<Button size="sm" variant="ghost" disabled={busy} onClick={()=>status(v,'CANCELLED')}>Cancel</Button>}</div></div></div>})}</div>}</Card>
+ <Modal open={open} onClose={()=>setOpen(false)} title={editing?"Edit / reschedule visit":"Schedule site visit"}><form onSubmit={save} className="space-y-4"><Field label="Lead"><Select required disabled={!!editing} value={form.leadId} onChange={e=>{const l=leads.find(x=>x.id===e.target.value);setForm(f=>({...f,leadId:e.target.value,assigneeId:l?.assignedToId||f.assigneeId}))}}><option value="">Select buyer / tenant</option>{leads.map(l=><option key={l.id} value={l.id}>{l.fullName} · {l.mobile}</option>)}</Select></Field><Field label="Assigned agent"><Select required value={form.assigneeId} onChange={e=>setForm(f=>({...f,assigneeId:e.target.value}))}><option value="">Select agent</option>{staff.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Date and time"><Input required type="datetime-local" value={form.dueAt} onChange={e=>setForm(f=>({...f,dueAt:e.target.value}))}/></Field><Field label="Priority"><Select value={form.priority} onChange={e=>setForm(f=>({...f,priority:e.target.value}))}>{["LOW","MEDIUM","HIGH","URGENT"].map(x=><option key={x}>{x}</option>)}</Select></Field></div><Field label="Appointment / property"><Input required value={form.title} placeholder="Visit Green Park Villa" onChange={e=>setForm(f=>({...f,title:e.target.value}))}/></Field><Field label="Address, meeting point and notes"><Textarea rows={4} value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))}/></Field><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={()=>setOpen(false)}>Close</Button><Button loading={busy}>{editing?"Save changes":"Schedule visit"}</Button></div></form></Modal></div>;
 }

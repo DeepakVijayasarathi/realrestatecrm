@@ -34,15 +34,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function BlogLayout({ children }: { children: React.ReactNode }) {
   const branding = await getBranding();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+  const logoUrl = branding.logoUrl ? (branding.logoUrl.startsWith("http") ? branding.logoUrl : `${apiUrl.replace(/\/api\/?$/, "")}${branding.logoUrl}`) : null;
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-4">
           <Link href="/blog" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white shadow-sm">
-              {branding.appName.charAt(0).toUpperCase()}
-            </div>
-            <div className="leading-tight">
+            {logoUrl ? <img src={logoUrl} alt={branding.appName} className="h-12 max-w-48 object-contain" /> : <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white shadow-sm">{branding.appName.charAt(0).toUpperCase()}</div>}
+            <div className={`leading-tight ${logoUrl ? "sr-only" : ""}`}>
               <div className="font-semibold tracking-tight text-slate-800">{branding.appName}</div>
               <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold-600">Insights &amp; Guides</div>
             </div>
