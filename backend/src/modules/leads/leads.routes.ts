@@ -333,6 +333,17 @@ router.get("/summary", async (req, res, next) => {
   } catch(err){next(err);}
 });
 
+const bulkUpdateSchema=z.object({ids:z.array(z.string().min(1)).min(1).max(100),status:z.nativeEnum(LeadStatus).optional(),priority:z.nativeEnum(Priority).optional(),assignedToId:z.string().min(1).nullable().optional()}).refine(v=>v.status!==undefined||v.priority!==undefined||v.assignedToId!==undefined,"Choose at least one change");
+router.post("/bulk-update",requireRole(...salesTeam),validate(bulkUpdateSchema),async(req,res,next)=>{try{
+  const {ids,status,priority,assignedToId}=req.body as z.infer<typeof bulkUpdateSchema>;
+  if(assignedToId!==undefined&&req.user!.role!==Role.SUPER_ADMIN&&req.user!.role!==Role.SALES_MANAGER)throw forbidden("Only managers can reassign leads");
+  const allowed=await prisma.lead.findMany({where:{AND:[{id:{in:ids}},scopeFor(req.user!)]},select:{id:true}});if(allowed.length!==ids.length)throw forbidden("One or more selected leads are outside your access");
+  if(assignedToId){const user=await prisma.user.findFirst({where:{id:assignedToId,isActive:true,role:{in:[Role.SALES_MANAGER,Role.SALES_EXECUTIVE]}}});if(!user)throw badRequest("Select an active sales team member");}
+  const data:Prisma.LeadUpdateManyMutationInput={...(status?{status,stage:statusToStage[status]}:{}),...(priority?{priority}:{}),...(assignedToId!==undefined?{assignedToId}:{})};
+  await prisma.$transaction([prisma.lead.updateMany({where:{id:{in:ids}},data}),prisma.leadActivity.createMany({data:ids.map((leadId)=>({leadId,actorId:req.user!.id,type:ActivityType.LEAD_UPDATED,message:`Bulk update${status?` · status ${status}`:""}${priority?` · priority ${priority}`:""}${assignedToId!==undefined?" · assignment changed":""}`}))})]);
+  await audit(req.user!.id,"leads_bulk_updated","lead",undefined,{count:ids.length,status,priority,assignedToId});res.json({message:`Updated ${ids.length} leads`,data:{count:ids.length}});
+}catch(err){next(err);}});
+
 router.get("/", async (req, res, next) => {
   try {
     const {

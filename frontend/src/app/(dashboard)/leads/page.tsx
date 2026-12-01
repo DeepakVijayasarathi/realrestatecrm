@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Input, Modal, PageHeader, Pagination, Select, Spinner } from "@/components/ui";
 import { CalendarIcon, DownloadIcon, EyeIcon, PencilIcon, SparklesIcon, TrashIcon, TrendingUpIcon, UploadCloudIcon, UsersIcon, ZapIcon } from "@/components/icons";
 import {
-  LEAD_SOURCES, LEAD_STATUSES, Lead, PROPERTY_TYPES, Paginated, User,
+  LEAD_SOURCES, LEAD_STATUSES, PRIORITIES, Lead, PROPERTY_TYPES, Paginated, User,
   fmtDate, fmtMoney, labelize,
 } from "@/lib/types";
 
@@ -37,6 +37,11 @@ function LeadsContent() {
   const [deletingLead, setDeletingLead] = useState<Lead | null>(null);
   const [importResult, setImportResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selected,setSelected]=useState<Set<string>>(new Set());
+  const [bulkStatus,setBulkStatus]=useState("");
+  const [bulkPriority,setBulkPriority]=useState("");
+  const [bulkAssignee,setBulkAssignee]=useState("");
+  const [bulkBusy,setBulkBusy]=useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const hasActiveFilters = !!(q || status || source || propertyType || assignedToId || followUpDue);
@@ -124,6 +129,9 @@ function LeadsContent() {
       setDeletingLead(null);
     }
   }
+  function toggleSelected(id:string){setSelected(current=>{const next=new Set(current);next.has(id)?next.delete(id):next.add(id);return next})}
+  function togglePage(){if(!result)return;const ids=result.data.map(x=>x.id),all=ids.every(id=>selected.has(id));setSelected(current=>{const next=new Set(current);ids.forEach(id=>all?next.delete(id):next.add(id));return next})}
+  async function applyBulk(){if(!selected.size||(!bulkStatus&&!bulkPriority&&!bulkAssignee))return;setBulkBusy(true);setError(null);try{const res=await api.post<{message:string}>('/leads/bulk-update',{ids:[...selected],...(bulkStatus?{status:bulkStatus}:{}),...(bulkPriority?{priority:bulkPriority}:{}),...(bulkAssignee?{assignedToId:bulkAssignee}: {})});toast(res.message);setSelected(new Set());setBulkStatus("");setBulkPriority("");setBulkAssignee("");load();loadSummary()}catch(err){setError(err instanceof Error?err.message:"Bulk update failed")}finally{setBulkBusy(false)}}
 
   return (
     <div className="space-y-4">
@@ -201,6 +209,8 @@ function LeadsContent() {
         )}
       </Card>
 
+      {selected.size>0&&<div className="animate-pop-in sticky top-[150px] z-20 flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900 p-3 text-white shadow-pop sm:flex-row sm:items-center"><div className="flex items-center gap-3 px-1"><span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-brand-500 px-2 text-sm font-bold">{selected.size}</span><div><div className="text-sm font-semibold">Leads selected</div><button className="text-xs text-slate-400 hover:text-white" onClick={()=>setSelected(new Set())}>Clear selection</button></div></div><div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3"><Select value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)}><option value="">Change status…</option>{LEAD_STATUSES.map(x=><option key={x} value={x}>{labelize(x)}</option>)}</Select><Select value={bulkPriority} onChange={e=>setBulkPriority(e.target.value)}><option value="">Change priority…</option>{PRIORITIES.map(x=><option key={x} value={x}>{labelize(x)}</option>)}</Select>{hasRole("SALES_MANAGER")&&<Select value={bulkAssignee} onChange={e=>setBulkAssignee(e.target.value)}><option value="">Assign to…</option>{staff.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</div><Button loading={bulkBusy} disabled={!bulkStatus&&!bulkPriority&&!bulkAssignee} onClick={applyBulk}>Apply changes</Button></div>}
+
       <Card className="overflow-hidden border-white/80 shadow-lg shadow-slate-900/[0.04]">
         {loading ? (
           <Spinner />
@@ -212,6 +222,7 @@ function LeadsContent() {
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur">
                   <tr className="border-b border-slate-200 text-left text-[10px] font-bold uppercase tracking-[.12em] text-slate-500">
+                    <th className="w-10 px-4 py-3"><input aria-label="Select page" type="checkbox" checked={!!result.data.length&&result.data.every(x=>selected.has(x.id))} onChange={togglePage} className="h-4 w-4 rounded border-slate-300 accent-brand-600"/></th>
                     <th className="px-4 py-3">Lead</th>
                     <th className="px-4 py-3">Requirement</th>
                     <th className="px-4 py-3">Budget</th>
@@ -225,6 +236,7 @@ function LeadsContent() {
                 <tbody>
                   {result.data.map((lead) => {const overdue=!!lead.followUpAt&&new Date(lead.followUpAt)<new Date()&&!['CONVERTED','CLOSED_LOST','INVALID'].includes(lead.status);return (
                     <tr key={lead.id} className={`group border-b border-slate-100 transition hover:bg-brand-50/30 ${overdue?'bg-rose-50/25':''}`}>
+                      <td className="px-4 py-3"><input aria-label={`Select ${lead.fullName}`} type="checkbox" checked={selected.has(lead.id)} onChange={()=>toggleSelected(lead.id)} className="h-4 w-4 rounded border-slate-300 accent-brand-600"/></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-100 to-brand-50 text-xs font-bold text-brand-700 ring-1 ring-brand-200/60">{lead.fullName.slice(0,2).toUpperCase()}</div><div><Link href={`/leads/${lead.id}`} className="font-semibold text-slate-800 hover:text-brand-700">{lead.fullName}</Link><div className="text-xs text-slate-500">{lead.mobile}</div></div></div>
                       </td>
@@ -270,10 +282,10 @@ function LeadsContent() {
               {result.data.map((lead) => (
                 <div key={lead.id} className="p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="flex gap-3"><input aria-label={`Select ${lead.fullName}`} type="checkbox" checked={selected.has(lead.id)} onChange={()=>toggleSelected(lead.id)} className="mt-1 h-4 w-4 accent-brand-600"/><div>
                       <Link href={`/leads/${lead.id}`} className="font-medium text-brand-700 hover:underline">{lead.fullName}</Link>
                       <div className="text-xs text-slate-500">{lead.mobile}</div>
-                    </div>
+                    </div></div>
                     <Badge value={lead.status} />
                   </div>
                   <div className="mt-1.5 text-xs text-slate-600">
