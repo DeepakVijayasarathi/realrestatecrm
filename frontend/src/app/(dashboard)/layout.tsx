@@ -84,6 +84,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
@@ -122,6 +123,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  useEffect(()=>{setSidebarCollapsed(localStorage.getItem("crm-sidebar-collapsed")==="true")},[]);
+  function toggleSidebar(){setSidebarCollapsed(value=>{const next=!value;localStorage.setItem("crm-sidebar-collapsed",String(next));return next})}
 
   if (loading || !user) return <Spinner />;
 
@@ -154,18 +157,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen bg-[#f4f6f9]">
       {/* Sidebar */}
       <aside
-        className={`sidebar-premium fixed inset-y-0 left-0 z-40 flex w-[272px] transform flex-col overflow-hidden bg-[#07101f] shadow-2xl shadow-slate-950/30 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`sidebar-premium fixed inset-y-0 left-0 z-40 flex w-[272px] transform flex-col overflow-hidden bg-[#07101f] shadow-2xl shadow-slate-950/30 transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${sidebarCollapsed?"lg:w-[88px]":"lg:w-[272px]"} ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="relative flex h-[82px] items-center border-b border-white/[0.08] p-3">
+        <div className={`relative flex h-[82px] items-center border-b border-white/[0.08] transition-all ${sidebarCollapsed?"lg:p-2":"p-3"}`}>
           {branding.logoUrl ? (
             // The logo image already carries the name/tagline as artwork — showing our
             // own text next to it would just duplicate (and likely clash with) that.
             // Most logos are exported on a solid white background rather than
             // transparent, which looks like a stray box floating on this dark sidebar —
             // wrapping it in its own white card makes that read as an intentional badge.
-            <div className="relative flex h-[58px] w-full items-center overflow-hidden rounded-2xl border border-white/80 bg-gradient-to-br from-white via-slate-50 to-blue-50 px-3 shadow-lg shadow-black/25 ring-1 ring-slate-950/10">
+            <div className={`relative flex h-[58px] w-full items-center overflow-hidden rounded-2xl border border-white/80 bg-gradient-to-br from-white via-slate-50 to-blue-50 shadow-lg shadow-black/25 ring-1 ring-slate-950/10 ${sidebarCollapsed?"lg:px-1":"px-3"}`}>
               <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-orange-300/20 blur-2xl"/>
-              <img src="/branding/proppilot-logo-sidebar-transparent.png" alt={branding.appName} className="relative h-12 w-full object-contain object-left" />
+              <img src="/branding/proppilot-logo-sidebar-transparent.png" alt={branding.appName} className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`} />
             </div>
           ) : (
             <>
@@ -179,11 +182,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </>
           )}
         </div>
-        <div className="mx-3 mt-2.5 rounded-xl border border-white/[0.08] bg-gradient-to-r from-white/[0.06] to-white/[0.025] px-3 py-2.5"><div className="flex items-center justify-between"><div><div className="text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">Active workspace</div><div className="mt-0.5 text-[13px] font-semibold text-slate-200">Agency command centre</div></div><span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40"/><span className="relative inline-flex h-3 w-3 rounded-full border-2 border-slate-900 bg-emerald-400"/></span></div></div>
+        <button onClick={toggleSidebar} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} className="absolute right-[-12px] top-[92px] z-10 hidden h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-500 shadow-md transition hover:text-brand-600 lg:flex">{sidebarCollapsed?"›":"‹"}</button>
+        <div className={`mx-3 mt-2.5 rounded-xl border border-white/[0.08] bg-gradient-to-r from-white/[0.06] to-white/[0.025] px-3 py-2.5 ${sidebarCollapsed?"lg:hidden":""}`}><div className="flex items-center justify-between"><div><div className="text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">Active workspace</div><div className="mt-0.5 text-[13px] font-semibold text-slate-200">Agency command centre</div></div><span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40"/><span className="relative inline-flex h-3 w-3 rounded-full border-2 border-slate-900 bg-emerald-400"/></span></div></div>
         <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-2 pt-3">
           {visibleSections.map((section) => (
             <div key={section.title}>
-              <p className="px-3 pb-1 pt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">{section.title}</p>
+              <p className={`px-3 pb-1 pt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500 ${sidebarCollapsed?"lg:hidden":""}`}>{section.title}</p>
               <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const active = pathname.startsWith(item.href);
@@ -191,8 +195,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <Link
                       key={item.href}
                       href={item.href}
+                      title={sidebarCollapsed?item.label:undefined}
                       onClick={() => setMenuOpen(false)}
-                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-200 ${
+                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-200 ${sidebarCollapsed?"lg:justify-center lg:px-2":""} ${
                         active
                           ? "bg-gradient-to-r from-brand-600 via-brand-600 to-brand-500/90 text-white shadow-lg shadow-brand-950/30 ring-1 ring-white/15"
                           : "text-slate-400 hover:bg-white/[0.07] hover:text-white"
@@ -200,7 +205,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     >
                       {active && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-gold-300 shadow-[0_0_8px_rgb(242_217_160/.6)]" />}
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${active?"bg-white/15":"bg-white/[0.025] group-hover:bg-white/[0.06]"}`}><item.icon className={`h-4 w-4 transition ${active ? "text-white" : "text-slate-500 group-hover:text-slate-300"}`} /></span>
-                      {item.label}
+                      <span className={sidebarCollapsed?"lg:hidden":""}>{item.label}</span>
                     </Link>
                   );
                 })}
