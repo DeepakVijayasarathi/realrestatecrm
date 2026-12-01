@@ -24,7 +24,7 @@ interface LeadDetail extends Lead {
   inboundMessages: { id: string; body: string; fromNumber: string; createdAt: string; autoRepliedAt?: string | null }[];
   partnerShares: { id: string; status: string; createdAt: string; notesShared?: string | null; partner: { id: string; name: string }; sharedBy: { name: string } }[];
   shortlist: { id: string; score: number; sharedViaWhatsApp: boolean; property: Property }[];
-  aiInsight?: { score: number; temperature: string; conversionProbability: number; nextBestAction: string; reasons: string[]; risks: string[]; scoredAt: string } | null;
+  aiInsight?: { score: number; temperature: string; conversionProbability: number; nextBestAction: string; reasons: string[]; risks: string[]; objections: string[]; dealRisks: string[]; suggestedMessage?: string | null; conversationSummary?: string | null; scoredAt: string } | null;
 }
 
 interface Match {
@@ -177,7 +177,7 @@ export default function LeadDetailPage() {
 
   async function scoreLead() {
     setScoring(true); setActionError(null);
-    try { await api.post(`/marketing/ai/score-lead/${id}`); await load(); toast("AI lead score updated"); }
+    try { await api.post(`/operations/ai/copilot/${id}`); await load(); toast("AI sales copilot updated"); }
     catch (e) { setActionError(e instanceof Error ? e.message : "AI scoring failed"); }
     finally { setScoring(false); }
   }
@@ -389,7 +389,7 @@ export default function LeadDetailPage() {
               <CalendarIcon className="mr-1.5 inline h-3.5 w-3.5" />Schedule visit
             </Button>
             <Button variant="secondary" onClick={() => setShowEdit(true)}>Edit</Button>
-            {hasRole("SALES_MANAGER") && <Button variant="secondary" disabled={scoring} onClick={scoreLead}>{scoring ? "Scoring..." : "AI score"}</Button>}
+            {hasRole("SALES_MANAGER", "SALES_EXECUTIVE") && <Button variant="secondary" disabled={scoring} onClick={scoreLead}>{scoring ? "Analysing..." : "AI copilot"}</Button>}
             <Button variant="secondary" onClick={() => setShowShare(true)}>Share to partner</Button>
           </div>
         )}
@@ -404,6 +404,10 @@ export default function LeadDetailPage() {
             <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">AI conversion intelligence</h3><Badge value={lead.aiInsight.temperature} /></div>
             <div className="mt-3 grid grid-cols-2 gap-3"><div><div className="text-xs text-slate-500">Lead score</div><div className="text-2xl font-semibold">{lead.aiInsight.score}/100</div></div><div><div className="text-xs text-slate-500">Conversion probability</div><div className="text-2xl font-semibold">{lead.aiInsight.conversionProbability}%</div></div></div>
             <div className="mt-3 rounded-lg bg-brand-50 p-3 text-sm"><span className="font-medium">Next action: </span>{lead.aiInsight.nextBestAction}</div>
+            {lead.aiInsight.conversationSummary && <p className="mt-3 text-xs text-slate-600"><span className="font-medium">Summary: </span>{lead.aiInsight.conversationSummary}</p>}
+            {lead.aiInsight.objections?.length > 0 && <div className="mt-3"><div className="text-xs font-medium text-slate-500">Detected objections</div><div className="mt-1 flex flex-wrap gap-1">{lead.aiInsight.objections.map(x=><Badge key={x} value={x}/>)}</div></div>}
+            {lead.aiInsight.dealRisks?.length > 0 && <div className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-700"><span className="font-medium">Deal risks: </span>{lead.aiInsight.dealRisks.join(" · ")}</div>}
+            {lead.aiInsight.suggestedMessage && <div className="mt-3 rounded-lg border border-slate-200 p-3"><div className="text-xs font-medium text-slate-500">Suggested WhatsApp reply</div><p className="mt-1 whitespace-pre-wrap text-sm">{lead.aiInsight.suggestedMessage}</p><Button className="mt-2" size="sm" variant="secondary" onClick={()=>{setCustomMessage(lead.aiInsight?.suggestedMessage||"");setSendMode("custom");setShowSendModal(true);}}>Review and send</Button></div>}
             {lead.aiInsight.reasons.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-600">{lead.aiInsight.reasons.map((x)=><li key={x}>{x}</li>)}</ul>}
             <p className="mt-2 text-[11px] text-slate-400">AI recommendation; review before acting · updated {fmtDate(lead.aiInsight.scoredAt,true)}</p>
           </Card>}

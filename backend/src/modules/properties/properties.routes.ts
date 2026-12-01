@@ -22,8 +22,31 @@ import { notify } from "../../services/notification.service";
 import { pushPropertyToWebsite } from "../../services/propertySync.service";
 import { toCsv } from "../../lib/csv";
 import { extractYouTubeId } from "../../lib/youtube";
+import { sendEmail } from "../../services/email.service";
+import { env } from "../../config/env";
 
 const router = Router();
+
+// Privacy-safe public listing used by share links. Owner, internal contact, assignment,
+// sync identifiers and audit metadata are deliberately never returned here.
+router.get("/public/:id", async (req, res, next) => {
+  try {
+    const property = await prisma.property.findFirst({
+      where: { id: req.params.id, status: { not: AvailabilityStatus.INACTIVE } },
+      select: {
+        id: true, title: true, type: true, category: true, location: true, address: true,
+        areaSqft: true, bedrooms: true, bathrooms: true, furnishing: true, amenities: true,
+        price: true, currency: true, description: true, videoUrl: true, youtubeUrl: true,
+        latitude: true, longitude: true, status: true, updatedAt: true,
+        images: { select: { id: true, url: true, isPrimary: true, sortOrder: true }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }] },
+      },
+    });
+    if (!property) throw notFound("Property");
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.json({ data: property });
+  } catch (err) { next(err); }
+});
+
 router.use(requireAuth);
 
 // Digits plus the punctuation a phone number is actually written with.
@@ -56,6 +79,32 @@ const propertySchema = z.object({
 const includeImages = { images: { orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }] } } satisfies Prisma.PropertyInclude;
 
 const SORTABLE_FIELDS = new Set(["createdAt", "updatedAt", "price", "title", "bedrooms", "areaSqft"]);
+
+const emailShareSchema = z.object({
+  email: z.string().email(),
+  recipientName: z.string().max(100).optional().nullable(),
+  message: z.string().max(2000).optional().nullable(),
+  leadId: z.string().optional().nullable(),
+});
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]!));
+}
+
+router.post("/:id/share-email", requireRole(Role.SALES_MANAGER, Role.SALES_EXECUTIVE), validate(emailShareSchema), async (req, res, next) => {
+  try {
+    const property = await prisma.property.findUnique({ where: { id: req.params.id }, include: { images: { orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], take: 1 } } });
+    if (!property) throw notFound("Property");
+    const publicUrl = `${env.appUrl.replace(/\/$/, "")}/property/${property.id}`;
+    const imageUrl = property.images[0]?.url ? (property.images[0].url.startsWith("http") ? property.images[0].url : `${env.publicUrl}${property.images[0].url}`) : null;
+    const greeting = req.body.recipientName ? `Hello ${escapeHtml(req.body.recipientName)},` : "Hello,";
+    const custom = req.body.message ? `<p>${escapeHtml(req.body.message).replace(/\n/g, "<br>")}</p>` : "<p>We thought this property may be a good match for you.</p>";
+    await sendEmail(req.body.email, `${property.title} — ${property.location}`, `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><p>${greeting}</p>${custom}${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="" style="width:100%;max-height:360px;object-fit:cover;border-radius:10px">` : ""}<h2>${escapeHtml(property.title)}</h2><p><strong>${property.currency} ${Number(property.price).toLocaleString("en-IN")}</strong> · ${escapeHtml(property.location)}</p><p>${escapeHtml(property.type)} · ${property.bedrooms ?? "—"} bedrooms · ${property.areaSqft ? `${property.areaSqft.toLocaleString("en-IN")} sqft` : "Area on request"}</p><p><a href="${escapeHtml(publicUrl)}" style="display:inline-block;background:#ea580c;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">View full property</a></p><p style="color:#64748b;font-size:12px">Availability and price are subject to confirmation.</p></div>`);
+    await audit(req.user!.id, "property_shared_email", "property", property.id, { to: req.body.email, leadId: req.body.leadId || null });
+    if (req.body.leadId) await prisma.leadActivity.create({ data: { leadId: req.body.leadId, actorId: req.user!.id, type: "PROPERTY_MATCHED", message: `Property emailed: ${property.title}`, meta: { propertyId: property.id, channel: "email" } } });
+    res.json({ message: `Property emailed to ${req.body.email}`, data: { publicUrl } });
+  } catch (err) { next(err); }
+});
 
 /** Return the value only if it is a member of the enum; invalid values are ignored instead of crashing the query. */
 function asEnum<T extends Record<string, string>>(enumObj: T, value?: string): T[keyof T] | undefined {

@@ -18,6 +18,7 @@ import blogRoutes from "./modules/blog/blog.routes";
 import integrationsRoutes from "./modules/integrations/integrations.routes";
 import agencyRoutes from "./modules/agency/agency.routes";
 import marketingRoutes from "./modules/marketing/marketing.routes";
+import operationsRoutes from "./modules/operations/operations.routes";
 
 export function createApp() {
   const app = express();
@@ -48,6 +49,7 @@ export function createApp() {
   app.use("/api/integrations", integrationsRoutes);
   app.use("/api/agency", agencyRoutes);
   app.use("/api/marketing", marketingRoutes);
+  app.use("/api/operations", operationsRoutes);
 
   app.use(errorHandler);
   return app;

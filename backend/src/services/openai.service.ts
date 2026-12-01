@@ -1,9 +1,16 @@
-import { badRequest } from "../lib/errors";
+import { badRequest, HttpError } from "../lib/errors";
 import { OpenAiSettings, getIntegrationSettings } from "./integrationSettings.service";
 
 interface ChatMessage {
   role: "system" | "user";
   content: string;
+}
+
+function chatCompletionsUrl(value: string) {
+  const url = value.trim().replace(/\/+$/, "");
+  if (/\/chat\/completions$/i.test(url)) return url;
+  if (/\/v1$/i.test(url)) return `${url}/chat/completions`;
+  return `${url}/v1/chat/completions`;
 }
 
 export interface AiUsage {
@@ -19,29 +26,52 @@ export interface AiResponse {
   model: string;
 }
 
+async function postJson<T>(provider: string, url: string, headers: Record<string, string>, body: unknown): Promise<{ ok: boolean; status: number; data: T }> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60_000);
+    let res: Response;
+    try {
+      res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+    const raw = await res.text();
+    let data: T;
+    try {
+      data = raw ? JSON.parse(raw) as T : {} as T;
+    } catch {
+      const preview = raw.replace(/\s+/g, " ").slice(0, 180);
+      throw new HttpError(502, `${provider} returned an invalid response (HTTP ${res.status})${preview ? `: ${preview}` : ""}`);
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    const message = err instanceof Error && err.name === "AbortError"
+      ? "request timed out after 60 seconds"
+      : err instanceof Error ? err.message : "unknown connection error";
+    throw new HttpError(502, `${provider} connection failed: ${message}`);
+  }
+}
+
 async function askOpenAi(settings: OpenAiSettings, messages: ChatMessage[]): Promise<AiResponse> {
   if (!settings.apiKey) {
     throw badRequest("AI features are not configured — set an OpenAI API key in Settings → Integrations");
   }
-  const res = await fetch(settings.apiUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${settings.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: settings.model,
-      messages,
-      temperature: 0.6,
-    }),
-  });
-  const data = (await res.json()) as {
+  const { ok, status, data } = await postJson<{
     choices?: { message?: { content?: string } }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     error?: { message: string };
-  };
-  if (!res.ok || data.error) {
-    throw badRequest(`AI request failed: ${data.error?.message ?? `HTTP ${res.status}`}`);
+  }>("OpenAI", settings.apiUrl, {
+      Authorization: `Bearer ${settings.apiKey}`,
+      "Content-Type": "application/json",
+    }, {
+      model: settings.model,
+      messages,
+      temperature: 0.6,
+    });
+  if (!ok || data.error) {
+    throw new HttpError(502, `OpenAI request failed: ${data.error?.message ?? `HTTP ${status}`}`);
   }
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw badRequest("AI returned an empty response");
@@ -67,19 +97,14 @@ async function askHetzner(settings: OpenAiSettings, messages: ChatMessage[]): Pr
   if (!settings.hetznerApiKey) {
     throw badRequest("AI features are not configured — set a Hetzner Inference Token in Settings → Integrations");
   }
-  const res = await fetch(settings.hetznerApiUrl, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${settings.hetznerApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: settings.hetznerModel, messages, temperature: 0.6 }),
-  });
-  const data = (await res.json()) as {
+  const { ok, status, data } = await postJson<{
     choices?: { message?: { content?: string } }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     error?: { message?: string } | string;
-  };
-  if (!res.ok || data.error) {
+  }>("Hetzner AI", chatCompletionsUrl(settings.hetznerApiUrl), { Authorization: `Bearer ${settings.hetznerApiKey}`, "Content-Type": "application/json" }, { model: settings.hetznerModel, messages, temperature: 0.6 });
+  if (!ok || data.error) {
     const message = typeof data.error === "string" ? data.error : data.error?.message;
-    throw badRequest(`Hetzner AI request failed: ${message ?? `HTTP ${res.status}`}`);
+    throw new HttpError(502, `Hetzner AI request failed: ${message ?? `HTTP ${status}`}`);
   }
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw badRequest("Hetzner AI returned an empty response");
@@ -102,26 +127,16 @@ async function askGemini(settings: OpenAiSettings, messages: ChatMessage[]): Pro
   const systemMessage = messages.find((m) => m.role === "system");
   const userMessages = messages.filter((m) => m.role === "user");
   const url = `${settings.geminiApiUrl}/${settings.geminiModel}:generateContent?key=${settings.geminiApiKey}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const { ok, status, data } = await postJson<{
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number };
+    error?: { message: string };
+  }>("Google Gemini", url, { "Content-Type": "application/json" }, {
       ...(systemMessage ? { systemInstruction: { parts: [{ text: systemMessage.content }] } } : {}),
       contents: userMessages.map((m) => ({ role: "user", parts: [{ text: m.content }] })),
-    }),
-  });
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-    usageMetadata?: {
-      promptTokenCount?: number;
-      candidatesTokenCount?: number;
-      thoughtsTokenCount?: number;
-      totalTokenCount?: number;
-    };
-    error?: { message: string };
-  };
-  if (!res.ok || data.error) {
-    throw badRequest(`AI request failed: ${data.error?.message ?? `HTTP ${res.status}`}`);
+    });
+  if (!ok || data.error) {
+    throw new HttpError(502, `Google Gemini request failed: ${data.error?.message ?? `HTTP ${status}`}`);
   }
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw badRequest("AI returned an empty response");

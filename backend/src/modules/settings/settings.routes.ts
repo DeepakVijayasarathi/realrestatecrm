@@ -17,6 +17,7 @@ import {
   stripUnchangedSecrets,
   updateIntegrationSection,
 } from "../../services/integrationSettings.service";
+import { askAI } from "../../services/openai.service";
 
 const router = Router();
 
@@ -79,6 +80,16 @@ router.get("/integrations", requireRole(), async (_req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+router.post("/integrations/ai/test", requireRole(), async (_req, res, next) => {
+  try {
+    const result = await askAI([
+      { role: "system", content: "You are a connection test. Follow the user's instruction exactly." },
+      { role: "user", content: "Reply with exactly: AI connection successful" },
+    ]);
+    res.json({ data: { message: result.text, model: result.model, usage: result.usage } });
+  } catch (err) { next(err); }
 });
 
 router.put(

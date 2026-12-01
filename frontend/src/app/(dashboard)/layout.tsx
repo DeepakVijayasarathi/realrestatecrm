@@ -28,6 +28,7 @@ import {
   TrendingUpIcon,
   UserIcon,
   UsersIcon,
+  ZapIcon,
 } from "@/components/icons";
 
 interface Notification {
@@ -46,6 +47,7 @@ const NAV_SECTIONS = [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon, roles: null },
       { href: "/how-to-use", label: "How to Use", icon: HelpCircleIcon, roles: null },
       { href: "/leads", label: "CRM pipeline", icon: UsersIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE", "PARTNER_USER"] },
+      { href: "/operations", label: "Revenue Command Centre", icon: ZapIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE"] },
       { href: "/properties", label: "Properties Inventory", icon: BuildingIcon, roles: null },
       { href: "/partners", label: "Partner Network", icon: BriefcaseIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE", "PARTNER_USER"] },
       { href: "/site-visits", label: "Site Visits & Appts", icon: CalendarIcon, roles: ["SALES_MANAGER", "SALES_EXECUTIVE"] },

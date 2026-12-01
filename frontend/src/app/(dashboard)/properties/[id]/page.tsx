@@ -9,7 +9,7 @@ import PropertyForm from "@/components/PropertyForm";
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, Input, Modal, Select, Spinner } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { AI_LANGUAGES, Lead, Property, fmtDate, fmtMoney, labelize } from "@/lib/types";
-import { BuildingIcon, MapPinIcon, SendIcon, VideoIcon } from "@/components/icons";
+import { BuildingIcon, CopyIcon, DownloadIcon, EyeIcon, MapPinIcon, MessageCircleIcon, SendIcon, VideoIcon } from "@/components/icons";
 import { youtubeEmbedUrl } from "@/lib/youtube";
 
 function PropertyDetailContent() {
@@ -19,6 +19,7 @@ function PropertyDetailContent() {
   const { user, hasRole } = useAuth();
   const canEdit = hasRole("PROPERTY_STAFF", "SALES_MANAGER");
   const canSend = user?.role !== "PARTNER_USER";
+  const canMessageLead = hasRole("SALES_MANAGER", "SALES_EXECUTIVE");
   const toast = useToast();
   const [property, setProperty] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,12 +27,16 @@ function PropertyDetailContent() {
   const [editing, setEditing] = useState(searchParams.get("edit") === "true");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [showSend, setShowSend] = useState(false);
+  const [shareChannel, setShareChannel] = useState<"menu"|"whatsapp"|"email">("menu");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadQuery, setLeadQuery] = useState("");
   const [leadId, setLeadId] = useState("");
   const [language, setLanguage] = useState<(typeof AI_LANGUAGES)[number]["value"]>("English");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [emailTo, setEmailTo] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [emailMessage, setEmailMessage] = useState("");
 
   useEffect(() => {
     api.get<{ data: Property }>(`/properties/${id}`).then((r) => setProperty(r.data)).catch((e) => setError(e.message));
@@ -63,6 +68,27 @@ function PropertyDetailContent() {
     } finally {
       setSending(false);
     }
+  }
+
+  function publicUrl() { return `${window.location.origin}/property/${id}`; }
+  async function copyPublicLink() { await navigator.clipboard.writeText(publicUrl()); toast("Public property link copied"); }
+  async function nativeShare() {
+    if (!property) return;
+    if (navigator.share) await navigator.share({ title: property.title, text: `${property.title} · ${fmtMoney(property.price, property.currency)} · ${property.location}`, url: publicUrl() }).catch(() => {});
+    else await copyPublicLink();
+  }
+  function printBrochure() {
+    const page = window.open(publicUrl(), "_blank");
+    if (page) setTimeout(() => page.print(), 900);
+  }
+  async function sendEmail() {
+    if (!property || !emailTo) return;
+    setSending(true); setSendError(null);
+    try {
+      const res = await api.post<{message:string}>(`/properties/${property.id}/share-email`, { email: emailTo, recipientName: recipientName || null, message: emailMessage || null, leadId: leadId || null });
+      toast(res.message); setShowSend(false); setShareChannel("menu"); setEmailTo(""); setRecipientName(""); setEmailMessage(""); setLeadId("");
+    } catch (err) { setSendError(err instanceof Error ? err.message : "Email failed"); }
+    finally { setSending(false); }
   }
 
   async function remove() {
@@ -109,8 +135,8 @@ function PropertyDetailContent() {
         </div>
         <div className="flex gap-2">
           {canSend && (
-            <Button onClick={() => setShowSend(true)}>
-              <SendIcon className="mr-1.5 inline h-3.5 w-3.5" />Share via WhatsApp
+            <Button onClick={() => { setShareChannel("menu"); setShowSend(true); }}>
+              <SendIcon className="mr-1.5 inline h-3.5 w-3.5" />Share property
             </Button>
           )}
           {canEdit && (
@@ -122,8 +148,20 @@ function PropertyDetailContent() {
         </div>
       </div>
 
-      <Modal open={showSend} onClose={() => setShowSend(false)} title="Share via WhatsApp">
+      <Modal open={showSend} onClose={() => setShowSend(false)} title={shareChannel === "menu" ? "Share property" : shareChannel === "whatsapp" ? "Share via WhatsApp" : "Share via email"} wide>
         <div className="space-y-4">
+          {shareChannel === "menu" && <>
+            <p className="text-sm text-slate-500">Choose how you want to share &ldquo;{property.title}&rdquo;.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {canMessageLead && <button onClick={() => setShareChannel("whatsapp")} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-emerald-300 hover:bg-emerald-50"><MessageCircleIcon className="h-5 w-5 text-emerald-600"/><div className="mt-2 font-medium">WhatsApp</div><div className="text-xs text-slate-500">Send to a CRM lead and track delivery</div></button>}
+              {hasRole("SALES_MANAGER","SALES_EXECUTIVE") && <button onClick={() => setShareChannel("email")} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-blue-300 hover:bg-blue-50"><SendIcon className="h-5 w-5 text-blue-600"/><div className="mt-2 font-medium">Email</div><div className="text-xs text-slate-500">Send a branded property email</div></button>}
+              <button onClick={copyPublicLink} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-brand-300 hover:bg-brand-50"><CopyIcon className="h-5 w-5 text-brand-600"/><div className="mt-2 font-medium">Copy public link</div><div className="text-xs text-slate-500">Privacy-safe page without owner details</div></button>
+              <button onClick={() => window.open(publicUrl(),"_blank")} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-violet-300 hover:bg-violet-50"><EyeIcon className="h-5 w-5 text-violet-600"/><div className="mt-2 font-medium">Open web page</div><div className="text-xs text-slate-500">Preview the customer-facing listing</div></button>
+              <button onClick={nativeShare} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-cyan-300 hover:bg-cyan-50"><SendIcon className="h-5 w-5 text-cyan-600"/><div className="mt-2 font-medium">More apps</div><div className="text-xs text-slate-500">Phone share sheet, SMS, social apps and more</div></button>
+              <button onClick={printBrochure} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-amber-300 hover:bg-amber-50"><DownloadIcon className="h-5 w-5 text-amber-600"/><div className="mt-2 font-medium">Print / Save PDF</div><div className="text-xs text-slate-500">Create a printable property brochure</div></button>
+            </div>
+          </>}
+          {shareChannel === "whatsapp" && <>
           <p className="text-xs text-slate-500">Sends &ldquo;{property.title}&rdquo; to a lead&apos;s WhatsApp, same as sending from their profile.</p>
           <Field label="Client">
             <Input placeholder="Search leads by name / phone…" value={leadQuery} onChange={(e) => { setLeadQuery(e.target.value); setLeadId(""); }} />
@@ -141,11 +179,19 @@ function PropertyDetailContent() {
           </Field>
           <ErrorBanner message={sendError} />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setShowSend(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setShareChannel("menu")}>Back</Button>
             <Button onClick={sendToLead} disabled={!leadId || sending}>
               {sending ? "Sending…" : <><SendIcon className="mr-1.5 inline h-3.5 w-3.5" />Send</>}
             </Button>
           </div>
+          </>}
+          {shareChannel === "email" && <>
+            <p className="text-xs text-slate-500">The email includes a property summary, primary image, and the privacy-safe public web page.</p>
+            <Field label="CRM lead (optional)"><Input placeholder="Search leads by name / phone..." value={leadQuery} onChange={(e)=>{setLeadQuery(e.target.value);setLeadId("");}}/>{leads.length>0&&<Select className="mt-2" value={leadId} onChange={(e)=>{const value=e.target.value;setLeadId(value);const lead=leads.find(x=>x.id===value);if(lead){setEmailTo(lead.email||"");setRecipientName(lead.fullName);}}}><option value="">Select a lead...</option>{leads.map(l=><option key={l.id} value={l.id}>{l.fullName} — {l.email||"no email"}</option>)}</Select>}</Field>
+            <div className="grid gap-3 sm:grid-cols-2"><Field label="Recipient name"><Input value={recipientName} onChange={e=>setRecipientName(e.target.value)}/></Field><Field label="Email address *"><Input required type="email" value={emailTo} onChange={e=>setEmailTo(e.target.value)}/></Field></div>
+            <Field label="Personal message"><textarea className="min-h-24 w-full rounded-lg border border-slate-200 p-3 text-sm" value={emailMessage} onChange={e=>setEmailMessage(e.target.value)} placeholder="I selected this property based on your requirements..."/></Field>
+            <ErrorBanner message={sendError}/><div className="flex justify-end gap-2"><Button variant="secondary" onClick={()=>setShareChannel("menu")}>Back</Button><Button disabled={!emailTo||sending} onClick={sendEmail}>{sending?"Sending...":"Send email"}</Button></div>
+          </>}
         </div>
       </Modal>
       <ConfirmDialog

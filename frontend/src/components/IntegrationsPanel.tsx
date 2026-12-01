@@ -113,6 +113,7 @@ function SaveBar({ busy, saved, error, onSave }: { busy: boolean; saved: boolean
 export default function IntegrationsPanel() {
   const [data, setData] = useState<IntegrationSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [aiTest, setAiTest] = useState<{ busy: boolean; message: string; ok: boolean | null }>({ busy: false, message: "", ok: null });
 
   useEffect(() => {
     api.get<{ data: IntegrationSettings }>("/settings/integrations").then((r) => setData(r.data)).catch((e) => setLoadError(e.message));
@@ -123,6 +124,16 @@ export default function IntegrationsPanel() {
   const meta = useSection("meta", data?.meta);
   const websiteSync = useSection("websiteSync", data?.websiteSync);
   const leadWebhook = useSection("leadWebhook", data?.leadWebhook);
+
+  async function testAiConnection() {
+    setAiTest({ busy: true, message: "", ok: null });
+    try {
+      const res = await api.post<{ data: { message: string; model: string } }>("/settings/integrations/ai/test");
+      setAiTest({ busy: false, message: `${res.data.message} (${res.data.model})`, ok: true });
+    } catch (err) {
+      setAiTest({ busy: false, message: err instanceof Error ? err.message : "Connection test failed", ok: false });
+    }
+  }
 
   if (loadError) return <ErrorBanner message={loadError} />;
   if (!data || !whatsapp.form || !openai.form || !meta.form || !websiteSync.form || !leadWebhook.form) {
@@ -260,6 +271,10 @@ export default function IntegrationsPanel() {
           </div>
         )}
         <SaveBar busy={openai.busy} saved={openai.saved} error={openai.error} onSave={openai.save} />
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <Button type="button" size="sm" variant="secondary" disabled={aiTest.busy} onClick={testAiConnection}>{aiTest.busy ? "Testing..." : "Test AI connection"}</Button>
+          {aiTest.message && <p className={`mt-2 text-xs ${aiTest.ok ? "text-emerald-600" : "text-red-600"}`}>{aiTest.message}</p>}
+        </div>
       </Card>
 
       {/* Meta Lead Ads */}
