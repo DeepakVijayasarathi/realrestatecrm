@@ -322,6 +322,17 @@ router.get("/export", requireRole(), async (req, res, next) => {
 });
 
 // ── List with filters + pagination ──────────────────────────────────
+router.get("/summary", async (req, res, next) => {
+  try {
+    const scope=scopeFor(req.user!),now=new Date(),weekAgo=new Date(now.getTime()-7*86400000),monthStart=new Date(now.getFullYear(),now.getMonth(),1),endToday=new Date(now);endToday.setHours(23,59,59,999);
+    const active:Prisma.LeadWhereInput={AND:[scope,{status:{notIn:[LeadStatus.CONVERTED,LeadStatus.CLOSED_LOST,LeadStatus.INVALID]}}]};
+    const [total,activeCount,newThisWeek,dueFollowUps,overdueFollowUps,unassigned,highPriority,convertedThisMonth]=await Promise.all([
+      prisma.lead.count({where:scope}),prisma.lead.count({where:active}),prisma.lead.count({where:{AND:[scope,{createdAt:{gte:weekAgo}}]}}),prisma.lead.count({where:{AND:[active,{followUpAt:{gte:now,lte:endToday}}]}}),prisma.lead.count({where:{AND:[active,{followUpAt:{lt:now}}]}}),prisma.lead.count({where:{AND:[active,{assignedToId:null}]}}),prisma.lead.count({where:{AND:[active,{priority:{in:[Priority.HIGH,Priority.URGENT]}}]}}),prisma.lead.count({where:{AND:[scope,{status:LeadStatus.CONVERTED,convertedAt:{gte:monthStart}}]}}),
+    ]);
+    res.json({data:{total,active:activeCount,newThisWeek,dueFollowUps,overdueFollowUps,unassigned,highPriority,convertedThisMonth,conversionRate:total?Math.round(convertedThisMonth/total*1000)/10:0}});
+  } catch(err){next(err);}
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const {

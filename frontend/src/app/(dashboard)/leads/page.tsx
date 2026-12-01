@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import LeadForm from "@/components/LeadForm";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Input, Modal, PageHeader, Pagination, Select, Spinner } from "@/components/ui";
-import { DownloadIcon, EyeIcon, PencilIcon, TrashIcon, UploadCloudIcon, UsersIcon } from "@/components/icons";
+import { CalendarIcon, DownloadIcon, EyeIcon, PencilIcon, SparklesIcon, TrashIcon, TrendingUpIcon, UploadCloudIcon, UsersIcon, ZapIcon } from "@/components/icons";
 import {
   LEAD_SOURCES, LEAD_STATUSES, Lead, PROPERTY_TYPES, Paginated, User,
   fmtDate, fmtMoney, labelize,
@@ -20,6 +20,7 @@ function LeadsContent() {
   const router = useRouter();
   const toast = useToast();
   const [result, setResult] = useState<Paginated<Lead> | null>(null);
+  const [summary,setSummary]=useState<{total:number;active:number;newThisWeek:number;dueFollowUps:number;overdueFollowUps:number;unassigned:number;highPriority:number;convertedThisMonth:number;conversionRate:number}|null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   // All filters seed from the URL so browser Back / reload / a shared link land on the
@@ -53,11 +54,13 @@ function LeadsContent() {
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load leads"))
       .finally(() => setLoading(false));
   }, [q, status, source, propertyType, assignedToId, followUpDue, page]);
+  const loadSummary=useCallback(()=>{api.get<{data:NonNullable<typeof summary>}>('/leads/summary').then(r=>setSummary(r.data)).catch(()=>{})},[]);
 
   useEffect(() => {
     const t = setTimeout(load, q ? 300 : 0);
     return () => clearTimeout(t);
   }, [load, q]);
+  useEffect(()=>{loadSummary()},[loadSummary]);
 
   // Mirror filter state back into the URL (replace, not push, to avoid history spam) so
   // reload and back-navigation restore the filtered view.
@@ -88,7 +91,7 @@ function LeadsContent() {
     try {
       const res = await api.post<{ created: number; failed: number }>("/leads/import", fd);
       setImportResult(`Imported ${res.created} leads (${res.failed} failed)`);
-      load();
+      load(); loadSummary();
     } catch (err) {
       setImportResult(err instanceof Error ? err.message : "Import failed");
     }
@@ -114,7 +117,7 @@ function LeadsContent() {
     try {
       await api.del(`/leads/${lead.id}`);
       toast(`Deleted ${lead.fullName}`);
-      load();
+      load(); loadSummary();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed");
     } finally {
@@ -152,7 +155,17 @@ function LeadsContent() {
       )}
       <ErrorBanner message={error} />
 
-      <Card className="p-3">
+      {summary&&<div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        {[
+          {label:"Active pipeline",value:summary.active,detail:`${summary.total} total leads`,icon:UsersIcon,tone:"from-slate-900 to-slate-700",action:()=>clearFilters()},
+          {label:"New this week",value:summary.newThisWeek,detail:"Fresh opportunities",icon:SparklesIcon,tone:"from-blue-600 to-cyan-500"},
+          {label:"Follow-ups overdue",value:summary.overdueFollowUps,detail:`${summary.dueFollowUps} more due today`,icon:CalendarIcon,tone:summary.overdueFollowUps?"from-rose-600 to-orange-500":"from-emerald-600 to-teal-500",action:()=>{setFollowUpDue(true);setPage(1)}},
+          {label:"High priority",value:summary.highPriority,detail:`${summary.unassigned} unassigned`,icon:ZapIcon,tone:"from-amber-500 to-orange-500"},
+          {label:"Converted this month",value:summary.convertedThisMonth,detail:`${summary.conversionRate}% of all leads`,icon:TrendingUpIcon,tone:"from-violet-600 to-fuchsia-500"},
+        ].map((x)=><button key={x.label} onClick={x.action} className="group relative overflow-hidden rounded-2xl border border-white/80 bg-white p-4 text-left shadow-card ring-1 ring-slate-200/60 transition hover:-translate-y-0.5 hover:shadow-card-hover"><span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${x.tone}`}/><div className="flex items-start justify-between"><div><div className="text-2xl font-bold tracking-tight text-slate-900">{x.value}</div><div className="mt-0.5 text-xs font-semibold text-slate-600">{x.label}</div></div><span className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${x.tone} text-white shadow-sm`}><x.icon className="h-4 w-4"/></span></div><div className="mt-3 text-[11px] text-slate-400">{x.detail}</div></button>)}
+      </div>}
+
+      <Card className="sticky top-20 z-10 border-white/80 bg-white/90 p-3 shadow-lg shadow-slate-900/5 backdrop-blur-xl">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-6">
           <Input placeholder="Search name / phone / email…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="col-span-2" />
           <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
@@ -188,7 +201,7 @@ function LeadsContent() {
         )}
       </Card>
 
-      <Card>
+      <Card className="overflow-hidden border-white/80 shadow-lg shadow-slate-900/[0.04]">
         {loading ? (
           <Spinner />
         ) : !result || result.data.length === 0 ? (
@@ -197,8 +210,8 @@ function LeadsContent() {
           <>
             <div className="hidden max-h-[75vh] overflow-x-auto overflow-y-auto md:block">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10 bg-white">
-                  <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur">
+                  <tr className="border-b border-slate-200 text-left text-[10px] font-bold uppercase tracking-[.12em] text-slate-500">
                     <th className="px-4 py-3">Lead</th>
                     <th className="px-4 py-3">Requirement</th>
                     <th className="px-4 py-3">Budget</th>
@@ -210,13 +223,10 @@ function LeadsContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {result.data.map((lead) => (
-                    <tr key={lead.id} className="border-b border-slate-100 hover:bg-slate-50">
+                  {result.data.map((lead) => {const overdue=!!lead.followUpAt&&new Date(lead.followUpAt)<new Date()&&!['CONVERTED','CLOSED_LOST','INVALID'].includes(lead.status);return (
+                    <tr key={lead.id} className={`group border-b border-slate-100 transition hover:bg-brand-50/30 ${overdue?'bg-rose-50/25':''}`}>
                       <td className="px-4 py-3">
-                        <Link href={`/leads/${lead.id}`} className="font-medium text-brand-700 hover:underline">
-                          {lead.fullName}
-                        </Link>
-                        <div className="text-xs text-slate-500">{lead.mobile}</div>
+                        <div className="flex items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-100 to-brand-50 text-xs font-bold text-brand-700 ring-1 ring-brand-200/60">{lead.fullName.slice(0,2).toUpperCase()}</div><div><Link href={`/leads/${lead.id}`} className="font-semibold text-slate-800 hover:text-brand-700">{lead.fullName}</Link><div className="text-xs text-slate-500">{lead.mobile}</div></div></div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         {labelize(lead.propertyType)} {lead.bedrooms != null ? `· ${lead.bedrooms}BR` : ""}
@@ -228,7 +238,7 @@ function LeadsContent() {
                       <td className="px-4 py-3"><Badge value={lead.source} /></td>
                       <td className="px-4 py-3"><Badge value={lead.status} /></td>
                       <td className="px-4 py-3 text-slate-600">{lead.assignedTo?.name ?? "—"}</td>
-                      <td className="px-4 py-3 text-slate-600">{fmtDate(lead.followUpAt)}</td>
+                      <td className={`px-4 py-3 ${overdue?'font-semibold text-rose-600':'text-slate-600'}`}>{fmtDate(lead.followUpAt)}{overdue&&<div className="text-[10px] uppercase tracking-wide">Overdue</div>}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
                           <Link href={`/leads/${lead.id}`} title="View" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
@@ -249,7 +259,7 @@ function LeadsContent() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  )})}
                 </tbody>
               </table>
             </div>
@@ -302,12 +312,12 @@ function LeadsContent() {
       </Card>
 
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="New lead" wide>
-        <LeadForm onSaved={() => { setShowCreate(false); load(); }} onCancel={() => setShowCreate(false)} />
+        <LeadForm onSaved={() => { setShowCreate(false); load(); loadSummary(); }} onCancel={() => setShowCreate(false)} />
       </Modal>
 
       <Modal open={!!editingLead} onClose={() => setEditingLead(null)} title="Edit lead" wide>
         {editingLead && (
-          <LeadForm initial={editingLead} onSaved={() => { setEditingLead(null); load(); }} onCancel={() => setEditingLead(null)} />
+          <LeadForm initial={editingLead} onSaved={() => { setEditingLead(null); load(); loadSummary(); }} onCancel={() => setEditingLead(null)} />
         )}
       </Modal>
 

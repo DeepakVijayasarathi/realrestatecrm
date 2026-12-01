@@ -151,12 +151,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[#f4f6f9]">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 transform flex-col bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 shadow-2xl shadow-slate-950/20 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`sidebar-premium fixed inset-y-0 left-0 z-40 flex w-[272px] transform flex-col overflow-hidden bg-[#07101f] shadow-2xl shadow-slate-950/30 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-4">
+        <div className="relative flex h-[76px] items-center gap-2.5 border-b border-white/10 px-4">
           {branding.logoUrl ? (
             // The logo image already carries the name/tagline as artwork — showing our
             // own text next to it would just duplicate (and likely clash with) that.
@@ -178,7 +178,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </>
           )}
         </div>
-        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
+        <div className="mx-3 mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.045] p-3"><div className="text-[10px] font-semibold uppercase tracking-[.16em] text-slate-500">Workspace</div><div className="mt-1 flex items-center justify-between"><span className="text-sm font-medium text-slate-200">Agency command</span><span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgb(52_211_153/.8)]"/></div></div>
+        <nav className="flex-1 space-y-5 overflow-y-auto p-3">
           {visibleSections.map((section) => (
             <div key={section.title}>
               <p className="px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{section.title}</p>
@@ -190,9 +191,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       key={item.href}
                       href={item.href}
                       onClick={() => setMenuOpen(false)}
-                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all ${
                         active
-                          ? "bg-gradient-to-r from-brand-600/90 to-brand-500/70 text-white shadow-lg shadow-brand-950/20 ring-1 ring-white/10"
+                          ? "bg-gradient-to-r from-brand-600 to-brand-500/80 text-white shadow-lg shadow-brand-950/30 ring-1 ring-white/15"
                           : "text-slate-400 hover:bg-white/[0.07] hover:text-white"
                       }`}
                     >
@@ -214,7 +215,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/80 px-4 shadow-sm shadow-slate-900/[0.02] backdrop-blur-xl lg:px-6">
+        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between gap-3 border-b border-white/70 bg-white/85 px-4 shadow-[0_1px_12px_rgb(15_23_42/.04)] backdrop-blur-2xl lg:px-7">
           <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="h-5 w-5" />
           </button>
@@ -225,7 +226,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               router.push(`/leads?q=${encodeURIComponent(trimmedSearch)}`);
               setSearchValue("");
             }}
-            className="flex max-w-md flex-1 items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
+            className="flex max-w-lg flex-1 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/70 px-4 py-2.5 text-sm text-slate-500 shadow-inner shadow-slate-900/[0.02] transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
           >
             <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
             <input
@@ -290,7 +291,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
           </div>
         </header>
-        <main className="app-surface relative flex-1 overflow-hidden p-4 pb-24 lg:p-7 lg:pb-7"><div className="relative z-[1] mx-auto w-full max-w-[1600px] animate-page-in">{children}</div></main>
+        <main className="app-surface relative flex-1 overflow-hidden p-4 pb-24 lg:p-8 lg:pb-8"><div className="relative z-[1] mx-auto w-full max-w-[1680px] animate-page-in">{children}</div></main>
       </div>
     </div>
     <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-white/10 bg-slate-950/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
