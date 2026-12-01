@@ -19,7 +19,7 @@ export const Button = forwardRef<
   return (
     <button
       ref={ref}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-1 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:ring-offset-1 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || loading}
       {...props}
     >
@@ -33,7 +33,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     return (
       <input
         ref={ref}
-        className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 ${className}`}
+        className={`w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 ${className}`}
         {...props}
       />
     );
@@ -45,7 +45,7 @@ export const Select = forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<H
     return (
       <select
         ref={ref}
-        className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 ${className}`}
+        className={`w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition-all hover:border-slate-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 ${className}`}
         {...props}
       >
         {children}
@@ -59,7 +59,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
     return (
       <textarea
         ref={ref}
-        className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 ${className}`}
+        className={`w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 ${className}`}
         {...props}
       />
     );
@@ -125,20 +125,20 @@ export function Badge({ value, className = "" }: { value: string; className?: st
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-slate-200/80 bg-white shadow-card ${className}`}>{children}</div>;
+  return <div className={`rounded-2xl border border-slate-200/70 bg-white/95 shadow-card ring-1 ring-white/60 backdrop-blur-sm transition-shadow duration-200 ${className}`}>{children}</div>;
 }
 
 export function PageHeader({
   icon: Icon, title, subtitle, actions,
 }: { icon: IconType; title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/70 bg-white/55 p-1 backdrop-blur-sm">
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-50 to-brand-100 ring-1 ring-inset ring-brand-100">
-          <Icon className="h-5 w-5 text-brand-600" />
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-lg shadow-brand-600/20 ring-1 ring-white/40">
+          <Icon className="h-5 w-5 text-white" />
         </div>
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-800">{title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
           {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
         </div>
       </div>
@@ -154,14 +154,14 @@ export function Modal({
   return (
     <div className="animate-fade-in fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm sm:p-8" onClick={onClose}>
       <div
-        className={`animate-pop-in flex max-h-[90vh] w-full flex-col ${wide ? "max-w-4xl" : "max-w-lg"} rounded-2xl bg-white shadow-pop ring-1 ring-slate-900/5`}
+        className={`animate-pop-in flex max-h-[90vh] w-full flex-col ${wide ? "max-w-4xl" : "max-w-lg"} overflow-hidden rounded-3xl border border-white/50 bg-white shadow-pop ring-1 ring-slate-900/5`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50/70 px-6 py-4">
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
           <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><XIcon className="h-4 w-4" /></button>
         </div>
-        <div className="overflow-y-auto p-5">{children}</div>
+        <div className="overflow-y-auto p-6">{children}</div>
       </div>
     </div>
   );
@@ -187,13 +187,13 @@ export function ConfirmDialog({
 export function Spinner() {
   return (
     <div className="flex justify-center py-12">
-      <div className="h-8 w-8 animate-spin rounded-full border-[2.5px] border-brand-100 border-t-brand-600" />
+      <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-100 border-t-brand-600 shadow-sm" />
     </div>
   );
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <div className="py-12 text-center text-sm text-slate-500">{message}</div>;
+  return <div className="py-14 text-center"><div className="mx-auto mb-3 h-10 w-10 rounded-2xl bg-gradient-to-br from-slate-100 to-slate-200 ring-1 ring-slate-200"/><p className="text-sm text-slate-500">{message}</p></div>;
 }
 
 export function ErrorBanner({ message }: { message: string | null }) {

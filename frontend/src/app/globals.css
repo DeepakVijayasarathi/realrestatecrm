@@ -3,8 +3,23 @@
 @tailwind utilities;
 
 body {
-  @apply bg-slate-100/70 text-slate-900 antialiased;
+  @apply bg-slate-50 text-slate-900 antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.app-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 8% 3%, rgb(232 123 74 / 0.09), transparent 24rem),
+    radial-gradient(circle at 92% 8%, rgb(214 168 63 / 0.08), transparent 22rem),
+    linear-gradient(180deg, rgb(248 250 252 / 0.8), rgb(241 245 249 / 0.45));
+}
+
+button, a, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
@@ -46,9 +61,30 @@ body {
     opacity: 1;
   }
 }
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .animate-pop-in {
   animation: pop-in 0.18s ease-out;
 }
 .animate-fade-in {
   animation: fade-in 0.15s ease-out;
+}
+.animate-page-in {
+  animation: page-in 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body { background: white !important; }
+  .app-surface::before { display: none; }
 }

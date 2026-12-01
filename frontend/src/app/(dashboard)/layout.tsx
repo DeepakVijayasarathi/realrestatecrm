@@ -113,6 +113,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => clearInterval(t);
   }, [user]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifOpen(false); setMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (loading || !user) return <Spinner />;
 
   const visibleSections = NAV_SECTIONS
@@ -121,6 +131,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       items: section.items.filter((item) => item.roles === null || hasRole(...(item.roles as unknown as Parameters<typeof hasRole>))),
     }))
     .filter((section) => section.items.length > 0);
+  const visibleItems = visibleSections.flatMap((section) => section.items);
 
   async function markAllRead() {
     await api.post("/notifications/read-all").catch(() => {});
@@ -140,10 +151,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-slate-50">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 transform flex-col bg-gradient-to-b from-slate-900 to-slate-950 transition-transform lg:static lg:translate-x-0 ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 transform flex-col bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 shadow-2xl shadow-slate-950/20 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-4">
           {branding.logoUrl ? (
@@ -179,14 +190,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       key={item.href}
                       href={item.href}
                       onClick={() => setMenuOpen(false)}
-                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
                         active
-                          ? "bg-white/10 text-white shadow-sm ring-1 ring-white/10"
-                          : "text-slate-400 hover:bg-white/5 hover:text-white"
+                          ? "bg-gradient-to-r from-brand-600/90 to-brand-500/70 text-white shadow-lg shadow-brand-950/20 ring-1 ring-white/10"
+                          : "text-slate-400 hover:bg-white/[0.07] hover:text-white"
                       }`}
                     >
                       {active && <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-gold-400" />}
-                      <item.icon className={`h-4 w-4 shrink-0 transition ${active ? "text-gold-400" : "text-slate-500 group-hover:text-slate-300"}`} />
+                      <item.icon className={`h-[18px] w-[18px] shrink-0 transition ${active ? "text-white" : "text-slate-500 group-hover:text-slate-300"}`} />
                       {item.label}
                     </Link>
                   );
@@ -203,7 +214,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/80 px-4 backdrop-blur-md lg:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/80 px-4 shadow-sm shadow-slate-900/[0.02] backdrop-blur-xl lg:px-6">
           <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="h-5 w-5" />
           </button>
@@ -214,7 +225,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               router.push(`/leads?q=${encodeURIComponent(trimmedSearch)}`);
               setSearchValue("");
             }}
-            className="flex max-w-sm flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-500/15"
+            className="flex max-w-md flex-1 items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
           >
             <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
             <input
@@ -279,9 +290,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
           </div>
         </header>
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+        <main className="app-surface relative flex-1 overflow-hidden p-4 pb-24 lg:p-7 lg:pb-7"><div className="relative z-[1] mx-auto w-full max-w-[1600px] animate-page-in">{children}</div></main>
       </div>
     </div>
+    <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-white/10 bg-slate-950/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
+      {visibleItems.filter((item) => ["/dashboard", "/leads", "/properties", "/operations"].includes(item.href)).map((item) => {
+        const active = pathname.startsWith(item.href);
+        return <Link key={item.href} href={item.href} className={`flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[10px] font-medium transition ${active ? "bg-brand-600 text-white" : "text-slate-400 hover:text-white"}`}><item.icon className="h-4 w-4"/><span>{item.label.split(" ")[0]}</span></Link>;
+      })}
+    </nav>
     </ToastProvider>
   );
 }
