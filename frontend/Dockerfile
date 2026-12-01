@@ -11,5 +11,8 @@ FROM node:20-alpine
 WORKDIR /app
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+# Next standalone output does not include public assets automatically. Without this,
+# /branding/* and the app icon return 404 in production even though they work locally.
+COPY --from=builder /app/public ./public
 EXPOSE 3000
 CMD ["node", "server.js"]

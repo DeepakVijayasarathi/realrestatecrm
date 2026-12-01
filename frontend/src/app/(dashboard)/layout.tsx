@@ -169,7 +169,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             // wrapping it in its own white card makes that read as an intentional badge.
             <div className={`relative flex h-[58px] w-full items-center overflow-hidden rounded-2xl border border-white/80 bg-gradient-to-br from-white via-slate-50 to-blue-50 shadow-lg shadow-black/25 ring-1 ring-slate-950/10 ${sidebarCollapsed?"lg:px-1":"px-3"}`}>
               <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-orange-300/20 blur-2xl"/>
-              <img src="/branding/proppilot-logo-sidebar-transparent.png" alt={branding.appName} className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`} />
+              <img src={resolveMediaUrl(branding.logoUrl)} alt={branding.appName} className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`} />
             </div>
           ) : (
             <>

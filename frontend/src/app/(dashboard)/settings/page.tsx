@@ -165,7 +165,9 @@ export default function SettingsPage() {
             <Field label="Logo">
               <div className="flex flex-wrap items-center gap-3">
                 {branding.logoUrl ? (
-                  <img src={resolveMediaUrl(branding.logoUrl)} alt="Logo" className="h-12 w-12 rounded-xl object-cover ring-1 ring-slate-200" />
+                  <div className="flex h-16 w-44 items-center overflow-hidden rounded-xl bg-gradient-to-br from-white to-slate-50 p-2 ring-1 ring-slate-200">
+                    <img src={resolveMediaUrl(branding.logoUrl)} alt={`${branding.appName} logo preview`} className="h-full w-full object-contain" />
+                  </div>
                 ) : (
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white">
                     {branding.appName.charAt(0).toUpperCase()}
