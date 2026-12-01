@@ -106,6 +106,7 @@ export interface Property {
   price: string | number;
   currency: string;
   description?: string | null;
+  aiPresentation?: { executiveSummary:string; marketingHeadline:string; highlights:string[]; idealFor:string[]; viewingChecklist:string[]; generatedAt:string; model:string } | null;
   videoUrl?: string | null;
   youtubeUrl?: string | null;
   latitude?: number | null;

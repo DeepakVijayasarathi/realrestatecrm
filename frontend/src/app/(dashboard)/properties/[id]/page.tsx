@@ -9,7 +9,7 @@ import PropertyForm from "@/components/PropertyForm";
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, Input, Modal, Select, Spinner } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { AI_LANGUAGES, Lead, Property, fmtDate, fmtMoney, labelize } from "@/lib/types";
-import { BuildingIcon, CopyIcon, DownloadIcon, EyeIcon, MapPinIcon, MessageCircleIcon, SendIcon, VideoIcon } from "@/components/icons";
+import { BuildingIcon, CopyIcon, DownloadIcon, EyeIcon, MapPinIcon, MessageCircleIcon, SendIcon, SparklesIcon, VideoIcon } from "@/components/icons";
 import { youtubeEmbedUrl } from "@/lib/youtube";
 
 function PropertyDetailContent() {
@@ -37,6 +37,7 @@ function PropertyDetailContent() {
   const [emailTo, setEmailTo] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
 
   useEffect(() => {
     api.get<{ data: Property }>(`/properties/${id}`).then((r) => setProperty(r.data)).catch((e) => setError(e.message));
@@ -90,6 +91,12 @@ function PropertyDetailContent() {
     } catch (err) { setSendError(err instanceof Error ? err.message : "Email failed"); }
     finally { setSending(false); }
   }
+  async function generateAiPresentation() {
+    setAiBusy(true); setActionError(null);
+    try { const result=await api.post<{data:Property["aiPresentation"]}>(`/properties/${id}/ai-presentation`,{}); setProperty(p=>p?{...p,aiPresentation:result.data}:p); toast("AI property presentation generated and published"); }
+    catch(err){setActionError(err instanceof Error?err.message:"AI generation failed");}
+    finally{setAiBusy(false);}
+  }
 
   async function remove() {
     try {
@@ -141,6 +148,7 @@ function PropertyDetailContent() {
           )}
           {canEdit && (
             <>
+              <Button variant="secondary" loading={aiBusy} onClick={generateAiPresentation}><SparklesIcon className="h-4 w-4"/>{property.aiPresentation?"Regenerate AI":"Generate AI presentation"}</Button>
               <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
               <Button variant="danger" onClick={() => setConfirmingDelete(true)}>Delete</Button>
             </>
@@ -201,6 +209,8 @@ function PropertyDetailContent() {
         onConfirm={remove}
         onCancel={() => setConfirmingDelete(false)}
       />
+
+      {property.aiPresentation&&<Card className="border-violet-200 bg-gradient-to-br from-violet-50 to-white p-5"><div className="flex items-center gap-2"><SparklesIcon className="h-5 w-5 text-violet-600"/><h2 className="font-semibold text-violet-950">AI buyer presentation</h2></div><p className="mt-3 text-sm leading-6 text-slate-700">{property.aiPresentation.executiveSummary}</p><div className="mt-3 flex flex-wrap gap-2">{property.aiPresentation.highlights.map(x=><span key={x} className="rounded-full bg-white px-3 py-1 text-xs text-violet-700 ring-1 ring-violet-200">{x}</span>)}</div><p className="mt-3 text-xs text-slate-400">Review generated claims before sharing · {property.aiPresentation.model}</p></Card>}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="overflow-hidden lg:col-span-2">

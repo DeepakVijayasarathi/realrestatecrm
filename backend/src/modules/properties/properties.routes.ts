@@ -24,6 +24,7 @@ import { toCsv } from "../../lib/csv";
 import { extractYouTubeId } from "../../lib/youtube";
 import { sendEmail } from "../../services/email.service";
 import { env } from "../../config/env";
+import { askAI } from "../../services/openai.service";
 
 const router = Router();
 
@@ -36,7 +37,7 @@ router.get("/public/:id", async (req, res, next) => {
       select: {
         id: true, title: true, type: true, category: true, location: true, address: true,
         areaSqft: true, bedrooms: true, bathrooms: true, furnishing: true, amenities: true,
-        price: true, currency: true, description: true, videoUrl: true, youtubeUrl: true,
+        price: true, currency: true, description: true, aiPresentation: true, videoUrl: true, youtubeUrl: true,
         latitude: true, longitude: true, status: true, updatedAt: true,
         images: { select: { id: true, url: true, isPrimary: true, sortOrder: true }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }] },
       },
@@ -48,6 +49,22 @@ router.get("/public/:id", async (req, res, next) => {
 });
 
 router.use(requireAuth);
+
+router.post("/:id/ai-presentation", requireRole(Role.SALES_MANAGER, Role.PROPERTY_STAFF), async (req, res, next) => {
+  try {
+    const property = await prisma.property.findUnique({ where: { id: req.params.id }, include: { images: { select: { id: true } } } });
+    if (!property) throw notFound("Property");
+    const evidence = { title:property.title,type:property.type,category:property.category,location:property.location,address:property.address,areaSqft:property.areaSqft,bedrooms:property.bedrooms,bathrooms:property.bathrooms,furnishing:property.furnishing,amenities:property.amenities,price:Number(property.price),currency:property.currency,description:property.description,imageCount:property.images.length,hasVideo:!!(property.videoUrl||property.youtubeUrl) };
+    const ai = await askAI([{ role:"system", content:"You are a careful real-estate listing editor. Use only supplied facts and never invent distances, approvals, ROI, legal status, features, or guarantees. Return strict JSON with: executiveSummary (2 sentences), highlights (array of 3-6 concise strings), idealFor (array of 2-4 buyer/tenant use cases based only on property facts, not protected traits), viewingChecklist (array of 4-6 practical questions), and marketingHeadline. If evidence is missing, omit the claim." },{ role:"user", content:JSON.stringify(evidence) }]);
+    const match=ai.text.match(/\{[\s\S]*\}/); if(!match) throw badRequest("AI did not return structured property content");
+    const parsed=JSON.parse(match[0]) as Record<string,unknown>;
+    const presentation={ executiveSummary:String(parsed.executiveSummary||""), marketingHeadline:String(parsed.marketingHeadline||property.title), highlights:Array.isArray(parsed.highlights)?parsed.highlights.map(String).slice(0,6):[], idealFor:Array.isArray(parsed.idealFor)?parsed.idealFor.map(String).slice(0,4):[], viewingChecklist:Array.isArray(parsed.viewingChecklist)?parsed.viewingChecklist.map(String).slice(0,6):[], generatedAt:new Date().toISOString(), model:ai.model };
+    const row=await prisma.property.update({where:{id:property.id},data:{aiPresentation:presentation}});
+    await prisma.aiUsageLog.create({data:{userId:req.user!.id,feature:"property-presentation",model:ai.model,promptTokens:ai.usage.promptTokens,completionTokens:ai.usage.completionTokens,totalTokens:ai.usage.totalTokens,estimatedCostUsd:ai.usage.estimatedCostUsd}});
+    await audit(req.user!.id,"property_ai_presentation_generated","property",property.id,{model:ai.model});
+    res.json({data:row.aiPresentation});
+  } catch(err){next(err);}
+});
 
 // Digits plus the punctuation a phone number is actually written with.
 const phonePattern = /^[\d+\s().-]{5,}$/;
