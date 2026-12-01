@@ -4,7 +4,9 @@ import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import {
   AvailabilityStatus,
+  ActivityType,
   FurnishingStatus,
+  LeadSource,
   NotificationType,
   Prisma,
   PropertyCategory,
@@ -12,7 +14,7 @@ import {
   Role,
 } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { badRequest, notFound } from "../../lib/errors";
+import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { propertyEditors, requireAuth, requireRole } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { UPLOAD_DIR, fileUpload, imageUpload, verifyImageContent, verifyVideoContent, videoUpload } from "../../middleware/upload";
@@ -27,6 +29,7 @@ import { env } from "../../config/env";
 import { askAI } from "../../services/openai.service";
 
 const router = Router();
+const publicEnquiryAttempts = new Map<string, { count:number; resetAt:number }>();
 
 // Privacy-safe public listing used by share links. Owner, internal contact, assignment,
 // sync identifiers and audit metadata are deliberately never returned here.
@@ -44,9 +47,23 @@ router.get("/public/:id", async (req, res, next) => {
     });
     if (!property) throw notFound("Property");
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    prisma.propertyViewEvent.create({data:{propertyId:property.id,source:"public-share"}}).catch(()=>{});
     res.json({ data: property });
   } catch (err) { next(err); }
 });
+
+const publicEnquirySchema=z.object({name:z.string().trim().min(2).max(100),mobile:z.string().trim().regex(/^[\d+\s().-]{5,}$/,"Enter a valid mobile number"),email:z.string().email().optional().nullable().or(z.literal("")),message:z.string().trim().max(1500).optional().nullable(),preferredVisitAt:z.string().datetime().optional().nullable(),website:z.string().max(0).optional()});
+router.post("/public/:id/enquiry",validate(publicEnquirySchema),async(req,res,next)=>{try{
+  const key=req.ip||"unknown",now=Date.now(),attempt=publicEnquiryAttempts.get(key);if(attempt&&attempt.resetAt>now&&attempt.count>=5)throw new HttpError(429,"Too many enquiries. Please try again later.");publicEnquiryAttempts.set(key,{count:attempt&&attempt.resetAt>now?attempt.count+1:1,resetAt:attempt&&attempt.resetAt>now?attempt.resetAt:now+3600000});
+  const property=await prisma.property.findFirst({where:{id:req.params.id,status:{not:AvailabilityStatus.INACTIVE}},select:{id:true,title:true,location:true,type:true,price:true,currency:true,assignedToId:true,branchId:true}});if(!property)throw notFound("Property");
+  const mobile=req.body.mobile.replace(/[\s().-]/g,"");const visit=req.body.preferredVisitAt?new Date(req.body.preferredVisitAt):null;const context=`Enquiry for ${property.title} (${property.location})${req.body.message?`\nMessage: ${req.body.message}`:""}${visit?`\nPreferred visit: ${visit.toISOString()}`:""}`;
+  let lead=await prisma.lead.findFirst({where:{mobile,status:{notIn:["CLOSED_LOST","INVALID"]}},orderBy:{updatedAt:"desc"}});
+  if(lead){lead=await prisma.lead.update({where:{id:lead.id},data:{fullName:req.body.name,email:req.body.email||lead.email,assignedToId:lead.assignedToId||property.assignedToId,followUpAt:visit||lead.followUpAt,requirementNotes:[lead.requirementNotes,context].filter(Boolean).join("\n\n")}});await prisma.leadActivity.create({data:{leadId:lead.id,type:ActivityType.PROPERTY_MATCHED,message:`Public enquiry received for ${property.title}`,meta:{propertyId:property.id,preferredVisitAt:visit?.toISOString()}}});}
+  else{lead=await prisma.lead.create({data:{fullName:req.body.name,mobile,whatsappNumber:mobile,email:req.body.email||null,source:LeadSource.WEBSITE_FORM,priority:"HIGH",propertyType:property.type,preferredArea:property.location,budgetMax:property.price,assignedToId:property.assignedToId,branchId:property.branchId,followUpAt:visit,requirementNotes:context,activities:{create:{type:ActivityType.LEAD_CREATED,message:`Public property enquiry: ${property.title}`,meta:{propertyId:property.id,preferredVisitAt:visit?.toISOString()}}}}});}
+  await prisma.propertyMatch.upsert({where:{leadId_propertyId:{leadId:lead.id,propertyId:property.id}},update:{score:100},create:{leadId:lead.id,propertyId:property.id,score:100,savedById:property.assignedToId}});
+  if(property.assignedToId)await notify({userId:property.assignedToId,type:NotificationType.LEAD_ASSIGNED,title:`Property enquiry: ${req.body.name}`,body:`${property.title} · ${mobile}${visit?` · Visit requested ${visit.toLocaleString("en-IN")}`:""}`,meta:{leadId:lead.id,propertyId:property.id}});
+  res.status(201).json({message:"Thank you. The property team will contact you shortly.",data:{leadId:lead.id}});
+}catch(err){next(err);}});
 
 router.use(requireAuth);
 
