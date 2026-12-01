@@ -80,6 +80,8 @@ const NAV_SECTIONS = [
   },
 ] as const;
 
+const DEFAULT_SIDEBAR_LOGO = "/branding/proppilot-logo-sidebar-transparent.png";
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout, hasRole } = useAuth();
   const router = useRouter();
@@ -169,7 +171,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             // wrapping it in its own white card makes that read as an intentional badge.
             <div className={`relative flex h-[58px] w-full items-center overflow-hidden rounded-2xl border border-white/80 bg-gradient-to-br from-white via-slate-50 to-blue-50 shadow-lg shadow-black/25 ring-1 ring-slate-950/10 ${sidebarCollapsed?"lg:px-1":"px-3"}`}>
               <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-orange-300/20 blur-2xl"/>
-              <img src={resolveMediaUrl(branding.logoUrl)} alt={branding.appName} className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`} />
+              <img
+                src={resolveMediaUrl(branding.logoUrl)}
+                alt={`${branding.appName} logo`}
+                className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`}
+                onError={(event) => {
+                  const image = event.currentTarget;
+                  if (!image.src.endsWith(DEFAULT_SIDEBAR_LOGO)) image.src = DEFAULT_SIDEBAR_LOGO;
+                }}
+              />
             </div>
           ) : (
             <>
@@ -183,7 +193,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </>
           )}
         </div>
-        <button onClick={toggleSidebar} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} className="absolute right-[-12px] top-[92px] z-10 hidden h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-500 shadow-md transition hover:text-brand-600 lg:flex">{sidebarCollapsed?"›":"‹"}</button>
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!sidebarCollapsed}
+          className="absolute right-3 top-[92px] z-20 hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-slate-800 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-400 lg:flex"
+        >
+          {sidebarCollapsed ? "›" : "‹"}
+        </button>
         <div className={`mx-3 mt-2.5 rounded-xl border border-white/[0.08] bg-gradient-to-r from-white/[0.06] to-white/[0.025] px-3 py-2.5 ${sidebarCollapsed?"lg:hidden":""}`}><div className="flex items-center justify-between"><div><div className="text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">Active workspace</div><div className="mt-0.5 text-[13px] font-semibold text-slate-200">Agency command centre</div></div><span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40"/><span className="relative inline-flex h-3 w-3 rounded-full border-2 border-slate-900 bg-emerald-400"/></span></div></div>
         <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-2 pt-3">
           {visibleSections.map((section) => (
@@ -214,7 +233,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           ))}
         </nav>
-        <div className="border-t border-white/10 p-4 text-[11px] text-slate-500">
+        <div className={`border-t border-white/10 p-4 text-[11px] text-slate-500 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
           © {new Date().getFullYear()} {branding.appName}
         </div>
       </aside>
