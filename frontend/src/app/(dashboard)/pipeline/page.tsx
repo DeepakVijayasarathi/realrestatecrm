@@ -9,22 +9,6 @@ import { AUTO_MESSAGE_STAGES, Lead, PIPELINE_STAGES, PipelineStage, fmtMoney, la
 
 type Board = Record<string, { leads: Lead[]; total: number }>;
 
-const STAGE_COLORS: Record<string, string> = {
-  NEW_LEAD: "border-t-blue-400",
-  INITIAL_CONTACT: "border-t-cyan-400",
-  REQUIREMENT_ANALYSIS: "border-t-sky-400",
-  PROPERTY_MATCHING: "border-t-indigo-400",
-  PROPERTY_SHARED: "border-t-violet-400",
-  FOLLOW_UP_PENDING: "border-t-amber-400",
-  SITE_VISIT_SCHEDULED: "border-t-emerald-400",
-  SITE_VISIT_COMPLETED: "border-t-lime-500",
-  NEGOTIATION: "border-t-orange-400",
-  BANK_LOAN: "border-t-teal-400",
-  SHARED_TO_PARTNER: "border-t-fuchsia-400",
-  REGISTRATION: "border-t-green-500",
-  LOST_CLOSED: "border-t-slate-300",
-};
-
 export default function PipelinePage() {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +93,7 @@ export default function PipelinePage() {
           return (
             <div
               key={stage}
-              className={`w-64 shrink-0 snap-start rounded-xl border border-slate-200 border-t-4 bg-slate-100/60 ${STAGE_COLORS[stage]} ${dropTarget === stage ? "ring-2 ring-brand-400" : ""}`}
+              className={`w-64 shrink-0 snap-start rounded-xl border border-slate-200 bg-slate-100/60 ${dropTarget === stage ? "ring-2 ring-brand-400" : ""}`}
               onDragOver={(e) => { e.preventDefault(); setDropTarget(stage); }}
               onDragLeave={() => setDropTarget(null)}
               onDrop={(e) => {
