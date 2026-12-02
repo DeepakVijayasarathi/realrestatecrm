@@ -10,7 +10,7 @@ export const Button = forwardRef<
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md"; loading?: boolean }
 >(function Button({ variant = "primary", size = "md", loading = false, className = "", children, disabled, ...props }, ref) {
   const variants = {
-    primary: "bg-gradient-to-b from-brand-500 to-brand-600 text-white shadow-sm shadow-brand-600/30 hover:from-brand-600 hover:to-brand-700 disabled:from-brand-500/60 disabled:to-brand-600/60",
+    primary: "bg-brand-700 text-white shadow-sm hover:bg-brand-800",
     secondary: "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50",
     danger: "bg-red-600 text-white shadow-sm shadow-red-600/25 hover:bg-red-700",
     ghost: "text-slate-600 hover:bg-slate-100",
@@ -19,7 +19,7 @@ export const Button = forwardRef<
   return (
     <button
       ref={ref}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:ring-offset-1 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:ring-offset-1 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || loading}
       {...props}
     >
@@ -125,20 +125,20 @@ export function Badge({ value, className = "" }: { value: string; className?: st
 }
 
 export function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={`rounded-2xl border border-slate-200/70 bg-white/95 shadow-card ring-1 ring-white/60 backdrop-blur-sm transition-shadow duration-200 ${className}`} {...props}>{children}</div>;
+  return <div className={`rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow duration-200 ${className}`} {...props}>{children}</div>;
 }
 
 export function PageHeader({
   icon: Icon, title, subtitle, actions,
 }: { icon: IconType; title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/70 bg-white/55 p-1 backdrop-blur-sm">
+    <div className="flex flex-wrap items-center justify-between gap-4 pb-1 sm:pb-2">
       <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-lg shadow-brand-600/20 ring-1 ring-white/40">
-          <Icon className="h-5 w-5 text-white" />
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50">
+          <Icon className="h-5 w-5 text-brand-800" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-[1.75rem]">{title}</h1>
           {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
         </div>
       </div>

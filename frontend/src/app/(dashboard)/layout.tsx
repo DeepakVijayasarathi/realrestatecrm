@@ -28,6 +28,7 @@ import {
   TrendingUpIcon,
   UserIcon,
   UsersIcon,
+  XIcon,
   ZapIcon,
 } from "@/components/icons";
 
@@ -157,74 +158,56 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-    <div className="flex min-h-screen bg-[#f4f6f9]">
+    <div className="flex min-h-screen bg-slate-50">
       {/* Sidebar */}
       <aside
-        className={`sidebar-premium fixed inset-y-0 left-0 z-40 flex w-[272px] transform flex-col overflow-hidden bg-[#07101f] shadow-2xl shadow-slate-950/30 transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${sidebarCollapsed?"lg:w-[88px]":"lg:w-[272px]"} ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 transform flex-col overflow-hidden border-r border-slate-200 bg-white shadow-pop transition-[width,transform,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shadow-none ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"} ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`}
       >
-        <div className={`relative flex h-[82px] items-center border-b border-white/[0.08] transition-all ${sidebarCollapsed?"lg:p-2":"p-3"}`}>
-          {branding.logoUrl ? (
-            // The logo image already carries the name/tagline as artwork — showing our
-            // own text next to it would just duplicate (and likely clash with) that.
-            // Most logos are exported on a solid white background rather than
-            // transparent, which looks like a stray box floating on this dark sidebar —
-            // wrapping it in its own white card makes that read as an intentional badge.
-            <div className={`relative flex h-[58px] w-full items-center overflow-hidden rounded-2xl border border-white/80 bg-gradient-to-br from-white via-slate-50 to-blue-50 shadow-lg shadow-black/25 ring-1 ring-slate-950/10 ${sidebarCollapsed?"lg:px-1":"px-3"}`}>
-              <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-orange-300/20 blur-2xl"/>
+        <div className="flex h-[72px] shrink-0 items-center gap-2 border-b border-slate-100 px-4">
+          <Link href="/dashboard" aria-label={`${branding.appName} dashboard`} onClick={() => setMenuOpen(false)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-semibold text-white ${branding.logoUrl ? (sidebarCollapsed ? "hidden lg:flex" : "hidden") : ""}`}>
+              {branding.appName.charAt(0).toUpperCase()}
+            </span>
+            {branding.logoUrl ? (
               <img
                 src={resolveMediaUrl(branding.logoUrl)}
-                alt={`${branding.appName} logo`}
-                className={`relative h-12 object-contain object-left transition-all ${sidebarCollapsed?"lg:w-[205px] lg:max-w-none":"w-full"}`}
+                alt=""
+                className={`h-11 w-full min-w-0 object-contain object-left ${sidebarCollapsed ? "lg:hidden" : ""}`}
                 onError={(event) => {
                   const image = event.currentTarget;
                   if (!image.src.endsWith(DEFAULT_SIDEBAR_LOGO)) image.src = DEFAULT_SIDEBAR_LOGO;
                 }}
               />
-            </div>
-          ) : (
-            <>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white shadow-lg shadow-brand-900/50 ring-1 ring-white/20">
-                {branding.appName.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="truncate font-semibold tracking-tight text-white">{branding.appName}</div>
-                <div className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-gold-400">{branding.tagline}</div>
-              </div>
-            </>
-          )}
+            ) : (
+              <span className={`truncate text-sm font-semibold text-slate-900 ${sidebarCollapsed ? "lg:hidden" : ""}`}>{branding.appName}</span>
+            )}
+          </Link>
+          <button type="button" onClick={() => setMenuOpen(false)} aria-label="Close navigation" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden">
+            <XIcon className="h-5 w-5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!sidebarCollapsed}
-          className="absolute right-3 top-[92px] z-20 hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-slate-800 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-400 lg:flex"
-        >
-          {sidebarCollapsed ? "›" : "‹"}
-        </button>
-        <div className={`mx-3 mt-2.5 rounded-xl border border-white/[0.08] bg-gradient-to-r from-white/[0.06] to-white/[0.025] px-3 py-2.5 ${sidebarCollapsed?"lg:hidden":""}`}><div className="flex items-center justify-between"><div><div className="text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">Active workspace</div><div className="mt-0.5 text-[13px] font-semibold text-slate-200">Agency command centre</div></div><span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40"/><span className="relative inline-flex h-3 w-3 rounded-full border-2 border-slate-900 bg-emerald-400"/></span></div></div>
-        <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-2 pt-3">
+        <nav id="crm-navigation" aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {visibleSections.map((section) => (
             <div key={section.title}>
-              <p className={`px-3 pb-1 pt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500 ${sidebarCollapsed?"lg:hidden":""}`}>{section.title}</p>
+              <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 ${sidebarCollapsed?"lg:hidden":""}`}>{section.title}</p>
               <div className="space-y-0.5">
                 {section.items.map((item) => {
-                  const active = pathname.startsWith(item.href);
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
-                      title={sidebarCollapsed?item.label:undefined}
+                      aria-current={active ? "page" : undefined}
+                      aria-label={item.label}
+                      title={sidebarCollapsed ? item.label : undefined}
                       onClick={() => setMenuOpen(false)}
-                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-200 ${sidebarCollapsed?"lg:justify-center lg:px-2":""} ${
+                      className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 ${sidebarCollapsed?"lg:justify-center lg:px-2":""} ${
                         active
-                          ? "bg-gradient-to-r from-brand-600 via-brand-600 to-brand-500/90 text-white shadow-lg shadow-brand-950/30 ring-1 ring-white/15"
-                          : "text-slate-400 hover:bg-white/[0.07] hover:text-white"
+                          ? "bg-brand-50 font-semibold text-brand-800"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
-                      {active && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-gold-300 shadow-[0_0_8px_rgb(242_217_160/.6)]" />}
-                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${active?"bg-white/15":"bg-white/[0.025] group-hover:bg-white/[0.06]"}`}><item.icon className={`h-4 w-4 transition ${active ? "text-white" : "text-slate-500 group-hover:text-slate-300"}`} /></span>
+                      <item.icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-brand-700" : "text-slate-500"}`} />
                       <span className={sidebarCollapsed?"lg:hidden":""}>{item.label}</span>
                     </Link>
                   );
@@ -233,16 +216,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           ))}
         </nav>
-        <div className={`border-t border-white/10 p-4 text-[11px] text-slate-500 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-          © {new Date().getFullYear()} {branding.appName}
+        <div className="hidden shrink-0 border-t border-slate-100 p-3 lg:block">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-controls="crm-navigation"
+            aria-expanded={!sidebarCollapsed}
+            className={`flex h-10 w-full items-center gap-3 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 ${sidebarCollapsed ? "justify-center" : "px-3"}`}
+          >
+            <span aria-hidden="true" className="text-base">{sidebarCollapsed ? "→" : "←"}</span>
+            {!sidebarCollapsed && "Collapse sidebar"}
+          </button>
         </div>
       </aside>
       {menuOpen && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between gap-3 border-b border-white/70 bg-white/85 px-4 shadow-[0_1px_12px_rgb(15_23_42/.04)] backdrop-blur-2xl lg:px-7">
-          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(true)}>
+        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-8">
+          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="crm-navigation">
             <MenuIcon className="h-5 w-5" />
           </button>
           <form
@@ -252,10 +246,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               router.push(`/leads?q=${encodeURIComponent(trimmedSearch)}`);
               setSearchValue("");
             }}
-            className="flex max-w-lg flex-1 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/70 px-4 py-2.5 text-sm text-slate-500 shadow-inner shadow-slate-900/[0.02] transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
+            className="flex max-w-lg flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
           >
             <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
             <input
+              aria-label="Search leads"
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
               placeholder="Search leads…"
@@ -271,6 +266,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="relative">
               <button
                 className="relative rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
                 onClick={() => setNotifOpen(!notifOpen)}
               >
                 <BellIcon className="h-5 w-5" />
@@ -303,7 +300,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               )}
             </div>
             <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-xs font-semibold text-white shadow-sm">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-800">
                 {user.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
               </div>
               <div className="hidden text-right sm:block">
@@ -317,13 +314,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
           </div>
         </header>
-        <main className="app-surface relative flex-1 overflow-hidden p-4 pb-24 lg:p-8 lg:pb-8"><div className="relative z-[1] mx-auto w-full max-w-[1680px] animate-page-in">{children}</div></main>
+        <main className="min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:py-8"><div className="mx-auto w-full max-w-[1600px] animate-page-in">{children}</div></main>
       </div>
     </div>
-    <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-white/10 bg-slate-950/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
+    <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
       {visibleItems.filter((item) => ["/dashboard", "/leads", "/properties", "/operations"].includes(item.href)).map((item) => {
-        const active = pathname.startsWith(item.href);
-        return <Link key={item.href} href={item.href} className={`flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[10px] font-medium transition ${active ? "bg-brand-600 text-white" : "text-slate-400 hover:text-white"}`}><item.icon className="h-4 w-4"/><span>{item.label.split(" ")[0]}</span></Link>;
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[10px] font-medium transition ${active ? "bg-brand-50 text-brand-800" : "text-slate-600 hover:bg-slate-50"}`}><item.icon className="h-4 w-4"/><span>{item.label.split(" ")[0]}</span></Link>;
       })}
     </nav>
     </ToastProvider>
