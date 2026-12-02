@@ -9,6 +9,8 @@ import { CameraIcon, MapPinIcon, UploadIcon, XIcon } from "@/components/icons";
 import { extractYouTubeId } from "@/lib/youtube";
 import CameraCapture from "@/components/CameraCapture";
 import { useCurrencies } from "@/lib/useCurrencies";
+import { inventoryFields, isRentalCategory } from "@/lib/propertyInventory";
+import type { PropertyInventoryDetails } from "@/lib/types";
 
 // Digits plus the punctuation a phone number is actually written with.
 const PHONE_CHARS = /[^\d+\s().-]/g;
@@ -54,6 +56,13 @@ export default function PropertyForm({ initial, onSaved }: { initial?: Property;
     longitude: initial?.longitude?.toString() ?? "",
   });
   const [locating, setLocating] = useState(false);
+  const [inventory, setInventory] = useState<Partial<Record<keyof PropertyInventoryDetails, string>>>({});
+  const fields = inventoryFields(form.type, form.category);
+
+  function inventoryValue(field: (typeof fields)[number]) {
+    const value = inventory[field.key] ?? String(initial?.[field.key] ?? "");
+    return field.type === "date" ? value.slice(0, 10) : value;
+  }
 
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -73,6 +82,7 @@ export default function PropertyForm({ initial, onSaved }: { initial?: Property;
     setError(null);
     const payload = {
       ...form,
+      ...Object.fromEntries(fields.map((field) => [field.key, inventoryValue(field).trim() || null])),
       areaSqft: form.areaSqft ? Number(form.areaSqft) : null,
       bedrooms: form.bedrooms ? Number(form.bedrooms) : null,
       bathrooms: form.bathrooms ? Number(form.bathrooms) : null,
@@ -266,9 +276,25 @@ export default function PropertyForm({ initial, onSaved }: { initial?: Property;
         </Field>
       </div>
 
+      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Inventory details</h4>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {fields.map((field) => (
+          <Field key={field.key} label={field.label} error={fieldErrors[field.key]}>
+            <Input
+              type={field.type ?? "text"}
+              maxLength={field.type ? undefined : 120}
+              min={field.type === "number" ? 0 : undefined}
+              step={field.type === "number" ? "0.01" : undefined}
+              value={inventoryValue(field)}
+              onChange={(event) => setInventory({ ...inventory, [field.key]: event.target.value })}
+            />
+          </Field>
+        ))}
+      </div>
+
       <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Pricing &amp; availability</h4>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Price *" error={fieldErrors.price}>
+        <Field label={isRentalCategory(form.category) ? "Rent / lease price *" : "Price *"} error={fieldErrors.price}>
           <Input type="number" min={0} required value={form.price} onChange={(e) => set("price", e.target.value)} />
         </Field>
         <Field label="Currency">

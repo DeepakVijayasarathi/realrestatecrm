@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import Link from "next/link";
 import { BlogPost, fmtDate } from "@/lib/types";
 import BlogLeadForm from "@/components/BlogLeadForm";
 
@@ -49,21 +50,27 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function BlogPostPage({ params }: { params: { slug: string } }) {
   const post = await getPost(params.slug);
-  if (!post) return <p className="text-sm text-red-600">Post not found</p>;
+  if (!post) return (
+    <section className="rounded-2xl border border-indigo-100 bg-white p-6 sm:p-8">
+      <h1 className="text-2xl font-semibold text-slate-950">Article unavailable</h1>
+      <Link href="/blog" className="mt-3 inline-flex text-sm font-semibold text-indigo-700 hover:underline">Back to Insights &amp; Guides</Link>
+    </section>
+  );
 
   return (
-    <div className="grid gap-8 lg:grid-cols-3">
-      <article className="lg:col-span-2">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <article className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-card">
         {post.coverImageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={post.coverImageUrl} alt="" className="mb-6 h-64 w-full rounded-2xl object-cover" />
+          <img src={post.coverImageUrl} alt="" className="max-h-[24rem] w-full aspect-[16/9] object-cover" />
         )}
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-800">{post.title}</h1>
-        <p className="mt-1 text-xs text-slate-400">
-          {post.author?.name ? `${post.author.name} · ` : ""}{fmtDate(post.publishedAt)}
-        </p>
-        <div className="mt-6 max-w-none whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-          {post.body}
+        <div className="p-5 sm:p-9">
+          <Link href="/blog" className="text-sm font-semibold text-indigo-700 hover:underline">Back to Insights &amp; Guides</Link>
+          <h1 className="mt-4 break-words text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{post.title}</h1>
+          <p className="mt-3 text-sm text-slate-600">
+            {post.author?.name ? `${post.author.name} · ` : ""}{fmtDate(post.publishedAt)}
+          </p>
+          <div className="mt-6 whitespace-pre-wrap break-words border-t border-slate-100 pt-6 text-base leading-7 text-slate-700">{post.body}</div>
         </div>
       </article>
       <aside className="lg:sticky lg:top-8 lg:h-fit">

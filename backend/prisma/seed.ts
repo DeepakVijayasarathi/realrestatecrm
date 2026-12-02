@@ -1,4 +1,5 @@
 import { PrismaClient, LeadSource, LeadStatus, PipelineStage, Priority, PropertyType } from "@prisma/client";
+import { demoInventory } from "../src/modules/properties/demoInventory";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -240,6 +241,10 @@ async function main() {
       create: { ...p, assignedToId: propStaff.id },
     });
   }
+  await prisma.property.createMany({
+    data: demoInventory.map((property) => ({ ...property, assignedToId: propStaff.id })),
+    skipDuplicates: true,
+  });
 
   // ── Leads ─────────────────────────────────────────────────────────
   const leadData = [

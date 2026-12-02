@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, resolveMediaUrl } from "@/lib/api";
+import { api } from "@/lib/api";
+import { PublicFormLayout } from "@/components/PublicFormLayout";
 import { Button, Card, ErrorBanner, Field, Input, Select, Textarea } from "@/components/ui";
 import { CheckIcon } from "@/components/icons";
 
@@ -71,29 +72,12 @@ export default function EnquiryPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4 py-10">
-      {/* Ambient background */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 left-1/2 h-[480px] w-[720px] -translate-x-1/2 rounded-full bg-brand-700/30 blur-3xl" />
-        <div className="absolute bottom-0 right-0 h-72 w-72 rounded-full bg-gold-500/10 blur-3xl" />
-      </div>
-      <Card className="relative w-full max-w-2xl p-8 shadow-pop ring-1 ring-white/10">
-        <div className="mb-6 text-center">
-          {branding.logoUrl ? (
-            <img src={resolveMediaUrl(branding.logoUrl)} alt={branding.appName} className="mx-auto mb-4 h-14 max-w-full object-contain" />
-          ) : (
-            <>
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-2xl font-bold text-white shadow-lg shadow-brand-600/30 ring-1 ring-white/20">
-                {branding.appName.charAt(0).toUpperCase()}
-              </div>
-              <h1 className="text-xl font-semibold tracking-tight">{branding.appName}</h1>
-              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-600">{branding.tagline}</p>
-            </>
-          )}
-          <p className="mt-3 text-sm text-slate-500">
-            Tell us what you are looking for and our team will get back to you shortly.
-          </p>
-        </div>
+    <PublicFormLayout branding={branding}>
+      <Card className="w-full max-w-2xl p-5 sm:p-8">
+        <header className="mb-6 border-b border-slate-100 pb-5">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Property enquiry</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">Tell us what you are looking for and our team will follow up.</p>
+        </header>
 
         {submitted ? (
           <div className="py-8 text-center">
@@ -169,6 +153,6 @@ export default function EnquiryPage() {
           </>
         )}
       </Card>
-    </div>
+    </PublicFormLayout>
   );
 }

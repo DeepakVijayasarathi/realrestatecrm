@@ -23,6 +23,22 @@ function Svg({ children, ...props }: SVGProps<SVGSVGElement>) {
 
 export type IconType = (props: SVGProps<SVGSVGElement>) => JSX.Element;
 
+export const ArrowUpRightIcon: IconType = (p) => (
+  <Svg {...p}>
+    <path d="M7 17 17 7M7 7h10v10" />
+  </Svg>
+);
+
+export function SidebarToggleIcon({ collapsed, ...props }: SVGProps<SVGSVGElement> & { collapsed: boolean }) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d={collapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"} />
+    </Svg>
+  );
+}
+
 export const LayoutDashboardIcon: IconType = (p) => (
   <Svg {...p}>
     <rect width="7" height="9" x="3" y="3" rx="1" />
@@ -160,7 +176,8 @@ export const VideoIcon: IconType = (p) => (
 
 export const SparklesIcon: IconType = (p) => (
   <Svg {...p}>
-    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" />
+    <path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8L10 3Z" />
+    <path d="M18.5 14l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5Z" />
   </Svg>
 );
 

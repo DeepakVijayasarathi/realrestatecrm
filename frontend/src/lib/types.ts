@@ -91,7 +91,21 @@ export interface PropertyImage {
   isPrimary: boolean;
 }
 
-export interface Property {
+export interface PropertyInventoryDetails {
+  projectName?: string | null;
+  projectPhase?: string | null;
+  buildingName?: string | null;
+  unitNumber?: string | null;
+  floorLevel?: string | null;
+  facing?: string | null;
+  permittedUse?: string | null;
+  availableFrom?: string | null;
+  handoverDate?: string | null;
+  leaseExpiresAt?: string | null;
+  securityDeposit?: string | number | null;
+}
+
+export interface Property extends PropertyInventoryDetails {
   id: string;
   title: string;
   type: string;

@@ -39,7 +39,7 @@ export default function SharedPropertyPage() {
     {label:"Built-up area",value:property.areaSqft?`${property.areaSqft.toLocaleString('en-IN')} sq ft`:"Not specified"},
     {label:"Furnishing",value:property.furnishing?labelize(property.furnishing):"Not specified"},
   ];
-  return <main className="min-h-screen bg-[#f6f7f9] pb-24 text-slate-900 lg:pb-10">
+  return <main className="public-surface min-h-screen pb-24 text-slate-900 lg:pb-10">
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl print:static">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         {branding.logoUrl?<img src={resolveMediaUrl(branding.logoUrl)} alt={branding.appName} className="h-11 max-w-52 object-contain"/>:<div><div className="font-semibold">{branding.appName}</div><div className="text-[10px] uppercase tracking-[.18em] text-brand-600">{branding.tagline}</div></div>}
@@ -51,8 +51,7 @@ export default function SharedPropertyPage() {
     </nav>
 
     <div id="overview" className="mx-auto max-w-7xl space-y-7 px-4 py-5 sm:px-6 lg:py-8">
-      <section className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-3xl border border-white bg-gradient-to-br from-white via-white to-brand-50/70 p-5 shadow-sm lg:flex-row lg:items-end lg:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand-200/25 blur-3xl"/>
+      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-5 shadow-card lg:flex-row lg:items-end lg:p-8">
         <div><div className="mb-3 flex flex-wrap gap-2"><Badge value={property.status}/><span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200">{labelize(property.category)}</span></div><h1 className="max-w-4xl text-3xl font-bold tracking-tight sm:text-4xl">{property.title}</h1><p className="mt-2 flex items-center gap-1.5 text-slate-500"><MapPinIcon className="h-4 w-4"/>{property.location}{property.address?` · ${property.address}`:""}</p></div>
         <div className="lg:text-right"><div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Property price</div><div className="mt-1 text-3xl font-bold text-brand-700 sm:text-4xl">{fmtMoney(property.price,property.currency)}</div></div>
       </section>

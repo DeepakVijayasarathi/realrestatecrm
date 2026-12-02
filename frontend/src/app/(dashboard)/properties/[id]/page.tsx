@@ -6,11 +6,12 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api, resolveMediaUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import PropertyForm from "@/components/PropertyForm";
-import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, Input, Modal, Select, Spinner } from "@/components/ui";
+import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { AI_LANGUAGES, Lead, Property, fmtDate, fmtMoney, labelize } from "@/lib/types";
 import { BuildingIcon, CopyIcon, DownloadIcon, EyeIcon, MapPinIcon, MessageCircleIcon, SendIcon, SparklesIcon, VideoIcon } from "@/components/icons";
 import { youtubeEmbedUrl } from "@/lib/youtube";
+import { inventoryFields } from "@/lib/propertyInventory";
 
 function PropertyDetailContent() {
   const { id } = useParams<{ id: string }>();
@@ -110,13 +111,13 @@ function PropertyDetailContent() {
     }
   }
 
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
+  if (error) return <ErrorBanner message={error} />;
   if (!property) return <Spinner />;
 
   if (editing) {
     return (
       <div className="space-y-4">
-        <h1 className="text-lg font-semibold">Edit property</h1>
+        <PageHeader icon={BuildingIcon} title="Edit property" subtitle={property.title} />
         <Card className="p-5">
           <PropertyForm
             initial={property}
@@ -128,19 +129,22 @@ function PropertyDetailContent() {
     );
   }
 
+  const inventory = inventoryFields(property.type, property.category)
+    .filter(({ key }) => property[key] != null && property[key] !== "");
+
   return (
     <div className="space-y-4">
       <ErrorBanner message={actionError} />
       <Link href="/properties" className="inline-block text-sm text-slate-500 hover:text-brand-600 hover:underline">← Back to properties</Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">{property.title}</h1>
-          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4 rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50/65 p-4 sm:p-5">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">{property.title}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
             <Badge value={property.status} />
             {property.location} · {labelize(property.type)} · {labelize(property.category)}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canSend && (
             <Button onClick={() => { setShareChannel("menu"); setShowSend(true); }}>
               <SendIcon className="mr-1.5 inline h-3.5 w-3.5" />Share property
@@ -154,7 +158,7 @@ function PropertyDetailContent() {
             </>
           )}
         </div>
-      </div>
+      </header>
 
       <Modal open={showSend} onClose={() => setShowSend(false)} title={shareChannel === "menu" ? "Share property" : shareChannel === "whatsapp" ? "Share via WhatsApp" : "Share via email"} wide>
         <div className="space-y-4">
@@ -239,6 +243,24 @@ function PropertyDetailContent() {
         </Card>
 
         <div className="space-y-4">
+          {inventory.length > 0 && (
+            <Card className="p-4">
+              <h2 className="text-base font-semibold text-slate-950">Inventory details</h2>
+              <dl className="mt-3 divide-y divide-slate-100 text-sm">
+                {inventory.map(({ key, label, type }) => {
+                  const value = property[key];
+                  return (
+                    <div key={key} className="flex justify-between gap-3 py-2">
+                      <dt className="text-slate-600">{label}</dt>
+                      <dd className="min-w-0 break-words text-right font-medium text-slate-900">
+                        {type === "number" ? fmtMoney(value, property.currency) : type === "date" ? String(value).slice(0, 10) : value}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </Card>
+          )}
           <Card className="p-4">
             <div className="text-2xl font-bold text-brand-700">{fmtMoney(property.price, property.currency)}</div>
             <dl className="mt-3 space-y-2 text-sm">

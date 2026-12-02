@@ -27,6 +27,7 @@ import { extractYouTubeId } from "../../lib/youtube";
 import { sendEmail } from "../../services/email.service";
 import { env } from "../../config/env";
 import { askAI } from "../../services/openai.service";
+import { demoInventory } from "./demoInventory";
 
 const router = Router();
 const publicEnquiryAttempts = new Map<string, { count:number; resetAt:number }>();
@@ -85,6 +86,13 @@ router.post("/:id/ai-presentation", requireRole(Role.SALES_MANAGER, Role.PROPERT
 
 // Digits plus the punctuation a phone number is actually written with.
 const phonePattern = /^[\d+\s().-]{5,}$/;
+const inventoryText = z.string().trim().max(120).transform((value) => value || null).nullable().optional();
+const inventoryDate = z.string().date().transform((value) => new Date(`${value}T00:00:00Z`)).nullable().optional();
+const inventoryDateColumns = ["availableFrom", "handoverDate", "leaseExpiresAt"] as const;
+const inventoryColumns = [
+  "projectName", "projectPhase", "buildingName", "unitNumber", "floorLevel", "facing", "permittedUse",
+  ...inventoryDateColumns, "securityDeposit",
+];
 
 const propertySchema = z.object({
   title: z.string().min(3),
@@ -108,6 +116,17 @@ const propertySchema = z.object({
   ownerName: z.string().optional().nullable(),
   contactName: z.string().optional().nullable(),
   contactPhone: z.string().regex(phonePattern, "Enter a valid phone number").optional().nullable().or(z.literal("")),
+  projectName: inventoryText,
+  projectPhase: inventoryText,
+  buildingName: inventoryText,
+  unitNumber: inventoryText,
+  floorLevel: inventoryText,
+  facing: inventoryText,
+  permittedUse: inventoryText,
+  availableFrom: inventoryDate,
+  handoverDate: inventoryDate,
+  leaseExpiresAt: inventoryDate,
+  securityDeposit: z.coerce.number().min(0).max(999999999999.99).optional().nullable(),
 });
 
 const includeImages = { images: { orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }] } } satisfies Prisma.PropertyInclude;
@@ -154,10 +173,10 @@ router.get("/", async (req, res, next) => {
   try {
     const {
       q, type, category, status, location, bedrooms, priceMin, priceMax, amenity,
-      page = "1", pageSize = "20", sort = "createdAt:desc",
+      page = "1", pageSize = "20", sort = "createdAt:desc", includeStatusCounts,
     } = req.query as Record<string, string>;
 
-    const where: Prisma.PropertyWhereInput = {
+    const filters: Prisma.PropertyWhereInput = {
       AND: [
         q
           ? {
@@ -165,12 +184,14 @@ router.get("/", async (req, res, next) => {
                 { title: { contains: q, mode: "insensitive" } },
                 { location: { contains: q, mode: "insensitive" } },
                 { description: { contains: q, mode: "insensitive" } },
+                { projectName: { contains: q, mode: "insensitive" } },
+                { buildingName: { contains: q, mode: "insensitive" } },
+                { unitNumber: { contains: q, mode: "insensitive" } },
               ],
             }
           : {},
         { type: asEnum(PropertyType, type) },
         { category: asEnum(PropertyCategory, category) },
-        { status: asEnum(AvailabilityStatus, status) },
         location ? { location: { contains: location, mode: "insensitive" } } : {},
         bedrooms ? { bedrooms: Number(bedrooms) } : {},
         priceMin ? { price: { gte: Number(priceMin) } } : {},
@@ -178,13 +199,14 @@ router.get("/", async (req, res, next) => {
         amenity ? { amenities: { has: amenity } } : {},
       ],
     };
+    const where = { ...filters, status: asEnum(AvailabilityStatus, status) };
 
     const [rawField, dir] = sort.split(":");
     const field = SORTABLE_FIELDS.has(rawField) ? rawField : "createdAt";
     const take = Math.min(Number(pageSize) || 20, 100);
     const skip = (Math.max(Number(page) || 1, 1) - 1) * take;
 
-    const [total, data] = await Promise.all([
+    const [total, data, statusGroups] = await Promise.all([
       prisma.property.count({ where }),
       prisma.property.findMany({
         where,
@@ -193,8 +215,12 @@ router.get("/", async (req, res, next) => {
         skip,
         take,
       }),
+      includeStatusCounts === "true"
+        ? prisma.property.groupBy({ by: ["status"], where: filters, _count: { _all: true } })
+        : undefined,
     ]);
-    res.json({ data, total, page: Number(page), pageSize: take });
+    const statusCounts = statusGroups && Object.fromEntries(statusGroups.map((group) => [group.status, group._count._all]));
+    res.json({ data, total, page: Number(page), pageSize: take, statusCounts });
   } catch (err) {
     next(err);
   }
@@ -205,9 +231,13 @@ router.get("/", async (req, res, next) => {
 router.get("/export", requireRole(), async (req, res, next) => {
   try {
     const properties = await prisma.property.findMany({ orderBy: { createdAt: "desc" } });
-    const csv = toCsv(properties, [
+    const rows = properties.map((property) => ({
+      ...property,
+      ...Object.fromEntries(inventoryDateColumns.map((column) => [column, property[column]?.toISOString().slice(0, 10)])),
+    }));
+    const csv = toCsv(rows, [
       "id", "title", "type", "category", "location", "address", "areaSqft", "bedrooms", "bathrooms",
-      "furnishing", "price", "currency", "status", "ownerName", "contactName", "contactPhone", "createdAt",
+      "furnishing", "price", "currency", "status", "ownerName", "contactName", "contactPhone", ...inventoryColumns, "createdAt",
     ]);
     await audit(req.user!.id, "properties_exported", "property", undefined, { count: properties.length });
     res.setHeader("Content-Type", "text/csv");
@@ -413,9 +443,15 @@ router.delete("/:id/video", requireRole(...propertyEditors), async (req, res, ne
 
 // ── Downloadable template matching the /import columns below ─────────────────
 router.get("/import/sample", requireRole(...propertyEditors), (_req, res) => {
-  const csv =
-    "title,type,category,location,address,areaSqft,bedrooms,bathrooms,furnishing,amenities,price,currency,description,videoUrl,youtubeUrl,latitude,longitude,status,ownerName,contactName,contactPhone\n" +
-    "Sea View Apartment,APARTMENT,SALE,Chennai,\"12 Marina Rd\",1200,3,2,FURNISHED,\"pool|gym\",7000000,INR,\"Spacious 3BHK\",,,13.0827,80.2707,AVAILABLE,Owner Name,Contact Name,+919876543210\n";
+  const rows = demoInventory.map((property) => ({
+    ...property,
+    ...Object.fromEntries(inventoryDateColumns.map((column) => [column, property[column] ? new Date(property[column]).toISOString().slice(0, 10) : undefined])),
+  }));
+  const csv = toCsv(rows, [
+    "title", "type", "category", "location", "address", "areaSqft", "bedrooms", "bathrooms", "furnishing", "amenities",
+    "price", "currency", "description", "videoUrl", "youtubeUrl", "latitude", "longitude", "status", "ownerName", "contactName", "contactPhone",
+    ...inventoryColumns,
+  ]);
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=properties-import-sample.csv");
   res.send(csv);
@@ -430,6 +466,7 @@ router.post(
     try {
       if (!req.file) throw badRequest("CSV file is required (field name: file)");
       const rows: Record<string, string>[] = parse(fs.readFileSync(req.file.path), {
+        bom: true,
         columns: true,
         skip_empty_lines: true,
         trim: true,
@@ -439,7 +476,7 @@ router.post(
       for (const [i, row] of rows.entries()) {
         try {
           const data = propertySchema.parse({
-            ...row,
+            ...Object.fromEntries(Object.entries(row).filter(([, value]) => value !== "")),
             amenities: row.amenities ? row.amenities.split("|").map((a) => a.trim()) : [],
           });
           const property = await prisma.property.create({
@@ -448,13 +485,18 @@ router.post(
           pushPropertyToWebsite({ ...property, images: [] }, "created");
           created++;
         } catch (e) {
-          errors.push({ row: i + 2, message: e instanceof Error ? e.message.slice(0, 200) : "Invalid row" });
+          const message = e instanceof z.ZodError
+            ? e.issues.map(({ path, message }) => `${path.join(".")}: ${message}`).join("; ")
+            : "Could not import this property";
+          errors.push({ row: i + 2, message: message.slice(0, 200) });
         }
       }
       await audit(req.user!.id, "properties_imported", "property", undefined, { created, failed: errors.length });
       res.json({ created, failed: errors.length, errors: errors.slice(0, 20) });
     } catch (err) {
       next(err);
+    } finally {
+      if (req.file) fs.unlink(req.file.path, () => {});
     }
   }
 );

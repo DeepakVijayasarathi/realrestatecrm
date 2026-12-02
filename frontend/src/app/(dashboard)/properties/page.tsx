@@ -1,21 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, downloadFile, qs, resolveMediaUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Input, PageHeader, Pagination, Select, Spinner } from "@/components/ui";
 import { AVAILABILITY, PROPERTY_CATEGORIES, PROPERTY_TYPES, Paginated, Property, fmtMoney, labelize } from "@/lib/types";
-import { BuildingIcon, DownloadIcon, EyeIcon, PencilIcon, TrashIcon, UploadCloudIcon } from "@/components/icons";
+import { BuildingIcon, DownloadIcon, EyeIcon, PencilIcon, SearchIcon, TrashIcon, UploadCloudIcon } from "@/components/icons";
 import { useToast } from "@/components/toast";
+
+type InventoryResult = Paginated<Property> & {
+  statusCounts?: Partial<Record<(typeof AVAILABILITY)[number], number>>;
+};
 
 export default function PropertiesPage() {
   const { hasRole } = useAuth();
   const canEdit = hasRole("PROPERTY_STAFF", "SALES_MANAGER");
   const canExport = hasRole();
   const toast = useToast();
-  const [result, setResult] = useState<Paginated<Property> | null>(null);
+  const [result, setResult] = useState<InventoryResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
@@ -24,33 +29,53 @@ export default function PropertiesPage() {
   const [bedrooms, setBedrooms] = useState("");
   const [priceMax, setPriceMax] = useState("");
   const [importResult, setImportResult] = useState<string | null>(null);
+  const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    api
-      .get<Paginated<Property>>(`/properties${qs({ q, type, category, status, bedrooms, priceMax, page, pageSize: 12 })}`)
-      .then((res) => { setResult(res); setError(null); })
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load properties"))
-      .finally(() => setLoading(false));
-  }, [q, type, category, status, bedrooms, priceMax, page]);
-
   useEffect(() => {
-    const t = setTimeout(load, q ? 300 : 0);
-    return () => clearTimeout(t);
-  }, [load, q]);
+    let cancelled = false;
+    setLoading(true);
+    const timer = setTimeout(() => {
+      api.get<InventoryResult>(`/properties${qs({ q, type, category, status, bedrooms, priceMax, page, pageSize: 12, includeStatusCounts: true })}`)
+        .then((res) => {
+          if (cancelled) return;
+          if (page > 1 && res.total <= (page - 1) * res.pageSize) {
+            setPage(Math.max(1, Math.ceil(res.total / res.pageSize)));
+            return;
+          }
+          setResult(res);
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load properties");
+        })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, q ? 300 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [q, type, category, status, bedrooms, priceMax, page, refresh]);
 
   async function importCsv(file: File) {
+    setImporting(true);
+    setImportErrors([]);
     const fd = new FormData();
     fd.append("file", file);
     try {
-      const res = await api.post<{ created: number; failed: number }>("/properties/import", fd);
+      const res = await api.post<{ created: number; failed: number; errors?: { row: number; message: string }[] }>("/properties/import", fd);
       setImportResult(`Imported ${res.created} properties (${res.failed} failed)`);
-      load();
+      setImportErrors(res.errors ?? []);
+      setPage(1);
+      setRefresh((value) => value + 1);
     } catch (err) {
       setImportResult(err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -74,7 +99,7 @@ export default function PropertiesPage() {
     try {
       await api.del(`/properties/${property.id}`);
       toast(`Deleted "${property.title}"`);
-      load();
+      setRefresh((value) => value + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed");
     } finally {
@@ -83,16 +108,20 @@ export default function PropertiesPage() {
   }
 
   async function updateStatus(property: Property, nextStatus: string) {
-    // Optimistic — this is meant to be a one-click action, not another form to submit.
-    setResult((r) => r && { ...r, data: r.data.map((p) => (p.id === property.id ? { ...p, status: nextStatus as Property["status"] } : p)) });
+    setUpdatingStatus(property.id);
     try {
       await api.put(`/properties/${property.id}`, { status: nextStatus });
       toast(`"${property.title}" marked ${labelize(nextStatus)}`);
+      setRefresh((value) => value + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Status update failed");
-      load();
+    } finally {
+      setUpdatingStatus(null);
     }
   }
+
+  const statusCounts = result?.statusCounts;
+  const inventoryTotal = statusCounts && Object.values(statusCounts).reduce((total, count) => total + count, 0);
 
   return (
     <div className="space-y-4">
@@ -104,42 +133,63 @@ export default function PropertiesPage() {
           <>
             {canEdit && (
               <>
-                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
-                <Button variant="secondary" onClick={() => fileRef.current?.click()}><UploadCloudIcon className="mr-1.5 inline h-3.5 w-3.5" />Import CSV</Button>
+                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = "";
+                  if (file) void importCsv(file);
+                }} />
+                <Button variant="secondary" disabled={importing} onClick={() => fileRef.current?.click()}><UploadCloudIcon className="h-4 w-4" />{importing ? "Importing…" : "Import CSV"}</Button>
                 <Button variant="ghost" size="sm" onClick={downloadSampleCsv}><DownloadIcon className="mr-1.5 inline h-3.5 w-3.5" />Sample CSV</Button>
               </>
             )}
             {canExport && <Button variant="secondary" onClick={exportCsv}><DownloadIcon className="mr-1.5 inline h-3.5 w-3.5" />Export CSV</Button>}
-            {canEdit && <Link href="/properties/new"><Button>+ Add property</Button></Link>}
+            {canEdit && <Link href="/properties/new" className="inline-flex min-h-10 items-center rounded-lg bg-brand-700 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">Add property</Link>}
           </>
         )}
       />
 
       {importResult && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-700">
-          {importResult} <button className="ml-2 underline" onClick={() => setImportResult(null)}>dismiss</button>
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+          <div role="status">{importResult} <button className="ml-2 underline" onClick={() => setImportResult(null)}>Dismiss</button></div>
+          {importErrors.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5">
+            {importErrors.map(({ row, message }) => <li key={row}>Row {row}: {message}</li>)}
+          </ul>}
         </div>
       )}
       <ErrorBanner message={error} />
 
+      <div role="group" aria-label="Inventory availability" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        {(["", ...AVAILABILITY] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={status === value}
+            onClick={() => { setStatus(value); setPage(1); }}
+            className={`flex min-w-0 flex-wrap items-center justify-between gap-1.5 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-700 ${status === value ? "border-indigo-300 bg-indigo-50 text-indigo-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+          >
+            {value ? labelize(value) : "All inventory"}
+            {statusCounts && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums text-slate-700">{value ? statusCounts[value] ?? 0 : inventoryTotal}</span>}
+          </button>
+        ))}
+      </div>
+
       <Card className="p-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-6">
-          <Input placeholder="Search title / location…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="col-span-2" />
-          <Select value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-5">
+          <div className="relative sm:col-span-2">
+            <SearchIcon className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
+            <Input aria-label="Search properties" placeholder="Search name, project, unit or location…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="!pl-9" />
+          </div>
+          <Select aria-label="Property type" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}>
             <option value="">All types</option>
             {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{labelize(t)}</option>)}
           </Select>
-          <Select value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
+          <Select aria-label="Property category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
             <option value="">All categories</option>
             {PROPERTY_CATEGORIES.map((c) => <option key={c} value={c}>{labelize(c)}</option>)}
           </Select>
-          <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-            <option value="">All statuses</option>
-            {AVAILABILITY.map((s) => <option key={s} value={s}>{labelize(s)}</option>)}
-          </Select>
           <div className="flex gap-2">
-            <Input type="number" placeholder="Beds" value={bedrooms} onChange={(e) => { setBedrooms(e.target.value); setPage(1); }} />
-            <Input type="number" placeholder="Max price" value={priceMax} onChange={(e) => { setPriceMax(e.target.value); setPage(1); }} />
+            <Input type="number" aria-label="Bedrooms" placeholder="Beds" className="min-w-0" value={bedrooms} onChange={(e) => { setBedrooms(e.target.value); setPage(1); }} />
+            <Input type="number" aria-label="Maximum price" placeholder="Max price" className="min-w-0" value={priceMax} onChange={(e) => { setPriceMax(e.target.value); setPage(1); }} />
           </div>
         </div>
         {(q || type || category || status || bedrooms || priceMax) && (
@@ -163,21 +213,26 @@ export default function PropertiesPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {result.data.map((p) => (
-              <Card key={p.id} className="overflow-hidden transition hover:shadow-md">
-                <Link href={`/properties/${p.id}`}>
+              <Card key={p.id} className="flex h-full flex-col overflow-hidden hover:shadow-card-hover">
+                <Link href={`/properties/${p.id}`} className="block flex-1 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-700">
                   {p.images[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={resolveMediaUrl(p.images[0].url)} alt={p.title} className="h-40 w-full object-cover" />
+                    <img src={resolveMediaUrl(p.images[0].url)} alt="" className="aspect-[16/9] w-full object-cover" />
                   ) : (
-                    <div className="flex h-40 w-full items-center justify-center bg-slate-100 text-slate-300"><BuildingIcon className="h-12 w-12" /></div>
+                    <div className="grid aspect-[16/9] w-full place-items-center bg-gradient-to-br from-indigo-50 to-slate-100 text-indigo-500"><BuildingIcon className="h-9 w-9" /></div>
                   )}
-                  <div className="p-3">
+                  <div className="p-4">
                     <div className="mb-1 flex items-start justify-between gap-2">
-                      <h3 className="line-clamp-1 text-sm font-semibold">{p.title}</h3>
+                      <h3 className="line-clamp-2 min-w-0 break-words text-sm font-semibold text-slate-950">{p.title}</h3>
                       <Badge value={p.status} />
                     </div>
                     <p className="text-xs text-slate-500">{p.location} · {labelize(p.type)} · {labelize(p.category)}</p>
-                    <p className="mt-1.5 text-sm font-bold text-brand-700">{fmtMoney(p.price, p.currency)}</p>
+                    {(p.projectName || p.buildingName || p.unitNumber) && (
+                      <p className="mt-1 break-words text-xs font-medium text-indigo-800">
+                        {[p.projectName, p.buildingName, p.unitNumber && `${p.type === "PLOT" ? "Plot" : "Unit"} ${p.unitNumber}`].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                    <p className="mt-2 text-base font-semibold text-brand-700">{fmtMoney(p.price, p.currency)}</p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {p.bedrooms != null && `${p.bedrooms} bed · `}
                       {p.bathrooms != null && `${p.bathrooms} bath · `}
@@ -188,8 +243,9 @@ export default function PropertiesPage() {
                 {canEdit && (
                   <div className="flex items-center justify-between gap-1 border-t border-slate-100 px-2 py-1.5">
                     <Select
-                      className="w-auto py-1 text-xs"
+                      className="!w-auto !py-1.5 !text-xs"
                       value={p.status}
+                      disabled={updatingStatus !== null}
                       title="Update availability"
                       onChange={(e) => updateStatus(p, e.target.value)}
                     >

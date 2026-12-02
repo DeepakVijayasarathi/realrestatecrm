@@ -1,7 +1,7 @@
 "use client";
 
-import { forwardRef } from "react";
-import { IconType, XIcon } from "@/components/icons";
+import { forwardRef, useId } from "react";
+import { AlertTriangleIcon, FileTextIcon, IconType, XIcon } from "@/components/icons";
 
 // ── Minimal UI kit (shadcn-style, Tailwind only) ─────────────────────
 
@@ -11,11 +11,11 @@ export const Button = forwardRef<
 >(function Button({ variant = "primary", size = "md", loading = false, className = "", children, disabled, ...props }, ref) {
   const variants = {
     primary: "bg-brand-700 text-white shadow-sm hover:bg-brand-800",
-    secondary: "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50",
+    secondary: "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-brand-200 hover:bg-brand-50 hover:text-brand-800",
     danger: "bg-red-600 text-white shadow-sm shadow-red-600/25 hover:bg-red-700",
     ghost: "text-slate-600 hover:bg-slate-100",
   };
-  const sizes = { sm: "px-2.5 py-1.5 text-xs", md: "px-4 py-2 text-sm" };
+  const sizes = { sm: "min-h-8 px-2.5 py-1.5 text-xs", md: "min-h-10 px-4 py-2 text-sm" };
   return (
     <button
       ref={ref}
@@ -68,8 +68,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
 
 export function Field({ label, children, error }: { label: string; children: React.ReactNode; error?: string }) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+    <label className="block min-w-0">
+      <span className="mb-1.5 block text-xs font-semibold text-slate-700">{label}</span>
       {children}
       {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
     </label>
@@ -125,43 +125,46 @@ export function Badge({ value, className = "" }: { value: string; className?: st
 }
 
 export function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={`rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow duration-200 ${className}`} {...props}>{children}</div>;
+  return <div className={`rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow duration-200 ${className}`} {...props}>{children}</div>;
 }
 
 export function PageHeader({
   icon: Icon, title, subtitle, actions,
 }: { icon: IconType; title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 pb-1 sm:pb-2">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50">
-          <Icon className="h-5 w-5 text-brand-800" />
+    <header className="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50/65 p-4 sm:p-5">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-brand-100 bg-brand-50 sm:h-12 sm:w-12">
+          <Icon className="h-[22px] w-[22px] text-brand-800" />
         </div>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-[1.75rem]">{title}</h1>
-          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+        <div className="min-w-0">
+          <h1 className="break-words text-xl font-semibold tracking-tight text-slate-950 sm:text-[1.75rem]">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm leading-relaxed text-slate-600">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+    </header>
   );
 }
 
 export function Modal({
   open, onClose, title, children, wide,
 }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; wide?: boolean }) {
+  const titleId = useId();
   if (!open) return null;
   return (
-    <div className="animate-fade-in fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm sm:p-8" onClick={onClose}>
+    <div className="animate-fade-in fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm sm:p-8" onClick={onClose}>
       <div
-        className={`animate-pop-in flex max-h-[90vh] w-full flex-col ${wide ? "max-w-4xl" : "max-w-lg"} overflow-hidden rounded-3xl border border-white/50 bg-white shadow-pop ring-1 ring-slate-900/5`}
+        role="dialog"
+        aria-labelledby={titleId}
+        className={`animate-pop-in flex max-h-[90dvh] w-full flex-col ${wide ? "max-w-4xl" : "max-w-lg"} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-pop`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50/70 px-6 py-4">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><XIcon className="h-4 w-4" /></button>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-white to-indigo-50/60 px-4 py-3 sm:px-6">
+          <h3 id={titleId} className="min-w-0 break-words text-base font-semibold text-slate-900">{title}</h3>
+          <button type="button" aria-label="Close dialog" onClick={onClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-indigo-100 hover:text-indigo-900"><XIcon className="h-4 w-4" /></button>
         </div>
-        <div className="overflow-y-auto p-6">{children}</div>
+        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
       </div>
     </div>
   );
@@ -186,19 +189,20 @@ export function ConfirmDialog({
 
 export function Spinner() {
   return (
-    <div className="flex justify-center py-12">
-      <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-100 border-t-brand-600 shadow-sm" />
+    <div role="status" className="flex items-center justify-center gap-2.5 py-12 text-sm font-medium text-slate-600">
+      <div aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-brand-100 border-t-brand-600" />
+      Loading…
     </div>
   );
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <div className="py-14 text-center"><div className="mx-auto mb-3 h-10 w-10 rounded-2xl bg-gradient-to-br from-slate-100 to-slate-200 ring-1 ring-slate-200"/><p className="text-sm text-slate-500">{message}</p></div>;
+  return <div className="px-4 py-12 text-center"><span className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl bg-indigo-50 text-indigo-700"><FileTextIcon className="h-5 w-5" /></span><p className="text-sm text-slate-600">{message}</p></div>;
 }
 
 export function ErrorBanner({ message }: { message: string | null }) {
   if (!message) return null;
-  return <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{message}</div>;
+  return <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" /><span className="min-w-0 break-words">{message}</span></div>;
 }
 
 export function Pagination({

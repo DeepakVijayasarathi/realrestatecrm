@@ -37,20 +37,21 @@ export default async function BlogLayout({ children }: { children: React.ReactNo
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
   const logoUrl = branding.logoUrl ? (branding.logoUrl.startsWith("http") ? branding.logoUrl : `${apiUrl.replace(/\/api\/?$/, "")}${branding.logoUrl}`) : null;
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-4">
+    <div className="public-surface flex min-h-dvh flex-col">
+      <header className="border-b border-indigo-100 bg-white/85">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/blog" className="flex items-center gap-2.5">
             {logoUrl ? <img src={logoUrl} alt={branding.appName} className="h-12 max-w-48 object-contain" /> : <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white shadow-sm">{branding.appName.charAt(0).toUpperCase()}</div>}
             <div className={`leading-tight ${logoUrl ? "sr-only" : ""}`}>
               <div className="font-semibold tracking-tight text-slate-800">{branding.appName}</div>
-              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold-600">Insights &amp; Guides</div>
+              <div className="text-xs font-medium text-indigo-700">Insights &amp; Guides</div>
             </div>
           </Link>
+          <Link href="/enquiry" className="inline-flex min-h-9 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-sm font-semibold text-indigo-800 hover:bg-indigo-100">Property enquiry</Link>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
-      <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-400">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">{children}</main>
+      <footer className="border-t border-indigo-100 bg-white/60 px-4 py-6 text-center text-xs text-slate-600">
         © {new Date().getFullYear()} {branding.appName}. All rights reserved.
       </footer>
       <ExitIntentModal />

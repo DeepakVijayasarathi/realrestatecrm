@@ -5,19 +5,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Matches the Thanjai Property logo's terracotta/rust-orange.
         brand: {
-          50: "#fef5f1",
-          100: "#fce8de",
-          200: "#f9d4c2",
-          300: "#f5b99e",
-          400: "#ee956d",
-          500: "#e87b4a",
-          600: "#da6834",
-          700: "#c35c2c",
-          800: "#9e4d29",
-          900: "#5f3421",
-          950: "#3d2114",
+          50: "#eef2ff",
+          100: "#e0e7ff",
+          200: "#c7d2fe",
+          300: "#a5b4fc",
+          400: "#818cf8",
+          500: "#6366f1",
+          600: "#4f46e5",
+          700: "#4338ca",
+          800: "#3730a3",
+          900: "#312e81",
+          950: "#1e1b4b",
         },
         gold: {
           300: "#f2d9a0",

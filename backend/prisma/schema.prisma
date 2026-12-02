@@ -423,6 +423,17 @@ model Property {
   currency       String             @default("INR")
   description    String?
   aiPresentation Json?
+  projectName    String?
+  projectPhase   String?
+  buildingName   String?
+  unitNumber     String?
+  floorLevel     String?
+  facing         String?
+  permittedUse   String?
+  availableFrom  DateTime?          @db.Date
+  handoverDate   DateTime?          @db.Date
+  leaseExpiresAt DateTime?          @db.Date
+  securityDeposit Decimal?         @db.Decimal(14, 2)
   videoUrl       String?
   youtubeUrl     String?
   latitude       Float?

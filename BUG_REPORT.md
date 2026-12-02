@@ -1,4 +1,4 @@
-# Bug Report — RealRest / Thanjai Property CRM
+I want best design morden design# Bug Report — RealRest / Thanjai Property CRM
 
 Two sections: bugs **already found and fixed** during active development on this repo (kept here as an audit trail — they explain *why* several defensive patterns exist in the code today), and bugs **still open** as of this audit.
 
