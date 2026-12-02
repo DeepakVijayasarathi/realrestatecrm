@@ -158,10 +158,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[#fff8f3]">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 transform flex-col overflow-hidden border-r border-slate-200 bg-white shadow-pop transition-[width,transform,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shadow-none ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"} ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 transform flex-col overflow-hidden border-r border-orange-100 bg-gradient-to-b from-orange-50 to-[#fffcfa] shadow-pop transition-[width,transform,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shadow-none ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"} ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className="flex h-[72px] shrink-0 items-center gap-2 border-b border-slate-100 px-4">
           <Link href="/dashboard" aria-label={`${branding.appName} dashboard`} onClick={() => setMenuOpen(false)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg">
@@ -203,8 +203,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       onClick={() => setMenuOpen(false)}
                       className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 ${sidebarCollapsed?"lg:justify-center lg:px-2":""} ${
                         active
-                          ? "bg-brand-50 font-semibold text-brand-800"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          ? "bg-brand-100 font-semibold text-brand-800"
+                          : "text-slate-600 hover:bg-orange-100/60 hover:text-slate-900"
                       }`}
                     >
                       <item.icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-brand-700" : "text-slate-500"}`} />
@@ -235,7 +235,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between gap-3 border-b border-orange-100 bg-[#fffaf6]/95 px-4 backdrop-blur lg:px-8">
           <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="crm-navigation">
             <MenuIcon className="h-5 w-5" />
           </button>
@@ -246,7 +246,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               router.push(`/leads?q=${encodeURIComponent(trimmedSearch)}`);
               setSearchValue("");
             }}
-            className="flex max-w-lg flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
+            className="flex max-w-lg flex-1 items-center gap-2 rounded-lg border border-orange-100 bg-orange-50 px-3 py-2.5 text-sm text-slate-500 transition focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10"
           >
             <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
             <input
@@ -317,7 +317,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main className="min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:py-8"><div className="mx-auto w-full max-w-[1600px] animate-page-in">{children}</div></main>
       </div>
     </div>
-    <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
+    <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-orange-100 bg-[#fffaf6]/95 p-1.5 shadow-pop backdrop-blur-xl lg:hidden">
       {visibleItems.filter((item) => ["/dashboard", "/leads", "/properties", "/operations"].includes(item.href)).map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[10px] font-medium transition ${active ? "bg-brand-50 text-brand-800" : "text-slate-600 hover:bg-slate-50"}`}><item.icon className="h-4 w-4"/><span>{item.label.split(" ")[0]}</span></Link>;

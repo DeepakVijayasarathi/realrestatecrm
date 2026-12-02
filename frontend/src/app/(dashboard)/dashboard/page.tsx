@@ -41,7 +41,7 @@ function Stat({
 }: { icon: IconType; tone: keyof typeof TONES; label: string; value: string | number; hint?: string; href?: string }) {
   const t = TONES[tone];
   const inner = (
-    <Card className={`flex h-full flex-col p-4 sm:p-5 ${href ? "group-hover:shadow-card-hover" : ""}`}>
+    <Card className={`flex h-full flex-col !border-orange-100 bg-gradient-to-br from-orange-50 to-white p-4 sm:p-5 ${href ? "group-hover:shadow-card-hover" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${t.bg} ring-1 ring-inset ${t.ring}`}>
           <Icon className={`h-[18px] w-[18px] ${t.text}`} />
@@ -61,19 +61,19 @@ function Stat({
 function BarList({ icon: Icon, title, rows }: { icon: IconType; title: string; rows: { label: string; count: number }[] }) {
   const max = Math.max(...rows.map((r) => r.count), 1);
   return (
-    <Card className="min-w-0">
-      <h2 className="flex items-center gap-2 border-b border-slate-100 px-5 py-4 text-sm font-semibold text-slate-900">
-        <Icon className="h-[18px] w-[18px] text-slate-500" /> {title}
+    <Card className="min-w-0 !border-orange-100 bg-gradient-to-b from-orange-50/60 to-white">
+      <h2 className="flex items-center gap-2 border-b border-orange-100 px-5 py-4 text-sm font-semibold text-slate-900">
+        <Icon className="h-[18px] w-[18px] text-orange-800" /> {title}
       </h2>
       <div className="space-y-4 px-5 py-5">
-        {rows.length === 0 && <p className="rounded-lg bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">No data yet</p>}
+        {rows.length === 0 && <p className="rounded-lg bg-orange-50 px-4 py-5 text-center text-sm text-slate-500">No data yet</p>}
         {rows.map((r) => (
           <div key={r.label} className="space-y-1.5 text-sm">
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 break-words text-slate-600">{r.label}</span>
               <span className="shrink-0 font-semibold tabular-nums text-slate-900">{r.count.toLocaleString()}</span>
             </div>
-            <div aria-hidden="true" className="h-1.5 rounded-full bg-slate-100">
+            <div aria-hidden="true" className="h-1.5 rounded-full bg-orange-100">
               <div className="h-full rounded-full bg-brand-700" style={{ width: `${(r.count / max) * 100}%` }} />
             </div>
           </div>
@@ -105,25 +105,47 @@ export default function DashboardPage() {
   if (error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>;
   if (!data) return <Spinner />;
 
+  const canUseAgent = hasRole("SALES_MANAGER", "SALES_EXECUTIVE", "PROPERTY_STAFF");
+
   return (
     <div className="space-y-6">
-      <section className="dashboard-overview flex flex-wrap items-end justify-between gap-5 rounded-2xl bg-slate-950 px-6 py-8 text-white sm:px-8 sm:py-10">
+      <section className="dashboard-overview grid items-center gap-6 rounded-2xl bg-orange-900 px-6 py-8 text-white sm:px-8 sm:py-10 xl:grid-cols-[1fr_minmax(0,28rem)]">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">
             {greeting()}{user ? `, ${user.name.trim().split(/\s+/)[0]}` : ""}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">Track your leads, follow-ups, and property inventory.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {hasRole("SALES_MANAGER", "SALES_EXECUTIVE", "PARTNER_USER") && (
-            <Link href="/leads" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-              <UsersIcon className="h-4 w-4" /> View leads
+          <p className="mt-2 text-sm leading-relaxed text-orange-50 sm:text-base">Track your leads, follow-ups, and property inventory.</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {hasRole("SALES_MANAGER", "SALES_EXECUTIVE", "PARTNER_USER") && (
+              <Link href="/leads" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                <UsersIcon className="h-4 w-4" /> View leads
+              </Link>
+            )}
+            <Link href="/properties" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <BuildingIcon className="h-4 w-4" /> View properties
             </Link>
-          )}
-          <Link href="/properties" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-            <BuildingIcon className="h-4 w-4" /> View properties
-          </Link>
+          </div>
         </div>
+        {canUseAgent && (
+          <div className="rounded-2xl border border-white/30 bg-white/10 p-3 sm:p-4">
+            <Link href="/ai-agent" className="flex min-h-14 items-center gap-3 rounded-xl bg-white p-2.5 text-sm font-semibold text-orange-950 transition hover:bg-orange-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-orange-100 text-orange-800"><SparklesIcon className="h-5 w-5" /></span>
+              <span className="flex-1">Ask the AI Operating Agent</span>
+              <span aria-hidden="true" className="px-1 text-lg">&nearr;</span>
+            </Link>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                { action: "sales-pitch", label: "Draft a pitch" },
+                { action: "investment-proposal", label: "Create a proposal" },
+                { action: "price-predictor", label: "Estimate price" },
+              ].map(({ action, label }) => (
+                <Link key={action} href={`/ai-agent?action=${action}`} className="rounded-full border border-white/40 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
       <section aria-labelledby="dashboard-metrics">
         <h2 id="dashboard-metrics" className="mb-3 text-base font-semibold tracking-tight text-slate-900">Key metrics</h2>

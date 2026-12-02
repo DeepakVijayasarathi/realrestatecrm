@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
@@ -19,13 +20,6 @@ const ACTIONS: { key: ActionKey; icon: IconType; label: string; hint: string }[]
   { key: "price-predictor", icon: TrendingUpIcon, label: "Price Predictor", hint: "Grounded in comparable listings" },
   { key: "agreement-draft", icon: ScaleIcon, label: "Sale Agreement Draft", hint: "Preliminary — needs legal review" },
 ];
-
-const ACTION_PROMPTS: Record<ActionKey, string> = {
-  "sales-pitch": "Generate a WhatsApp-ready sales pitch for the selected property and client.",
-  "investment-proposal": "Create a one-page investment proposal for the selected property.",
-  "price-predictor": "Predict the market price for a property using location, type, bedrooms, and area.",
-  "agreement-draft": "Draft a preliminary sale agreement for the selected property and buyer.",
-};
 
 interface Usage { promptTokens: number; completionTokens: number; totalTokens: number; estimatedCostUsd: number }
 interface ConsoleEntry { role: "user" | "assistant"; text: string; usage?: Usage; error?: boolean; leadId?: string; leadName?: string }
@@ -60,15 +54,25 @@ export default function AiAgentPage() {
           )
         )}
       </div>
-      {tab === "console" ? <ConsoleTab /> : <UsageTab />}
+      {tab === "console" ? (
+        <Suspense fallback={<Spinner />}>
+          <AgentConsole />
+        </Suspense>
+      ) : <UsageTab />}
     </div>
   );
 }
 
-function ConsoleTab() {
+function AgentConsole() {
+  const requestedAction = useSearchParams().get("action");
+  const initialAction = ACTIONS.find(({ key }) => key === requestedAction)?.key ?? null;
+  return <ConsoleTab key={initialAction ?? "ask"} initialAction={initialAction} />;
+}
+
+function ConsoleTab({ initialAction }: { initialAction: ActionKey | null }) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
-  const [action, setAction] = useState<ActionKey | null>(null);
+  const [action, setAction] = useState<ActionKey | null>(initialAction);
   const [propertyId, setPropertyId] = useState("");
   const [leadId, setLeadId] = useState("");
   const [location, setLocation] = useState("");
@@ -166,29 +170,26 @@ function ConsoleTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
       {/* Quick actions */}
-      <Card className="h-fit p-3">
-        <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Quick actions</h3>
+      <Card className="h-fit !border-orange-100 bg-gradient-to-b from-orange-50 to-[#fffcfa] p-3">
+        <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-orange-900">Quick actions</h3>
         <div className="space-y-1.5">
           {ACTIONS.map((a) => (
             <button
               key={a.key}
-              onClick={() => {
-                const next = action === a.key ? null : a.key;
-                setAction(next);
-                if (next) setQuery(ACTION_PROMPTS[next]);
-              }}
+              aria-pressed={action === a.key}
+              onClick={() => setAction(action === a.key ? null : a.key)}
               className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
                 action === a.key
-                  ? "border-brand-300 bg-brand-50 ring-1 ring-inset ring-brand-200"
-                  : "border-transparent hover:bg-slate-50"
+                  ? "border-orange-200 bg-orange-100"
+                  : "border-transparent hover:bg-orange-100/60"
               }`}
             >
-              <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${action === a.key ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-500"}`}>
+              <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${action === a.key ? "bg-orange-800 text-white" : "bg-orange-100 text-orange-800"}`}>
                 <a.icon className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <div className={`text-sm font-medium ${action === a.key ? "text-brand-800" : "text-slate-700"}`}>{a.label}</div>
-                <div className="truncate text-xs text-slate-400">{a.hint}</div>
+                <div className="text-xs text-slate-600">{a.hint}</div>
               </div>
             </button>
           ))}
@@ -196,7 +197,7 @@ function ConsoleTab() {
       </Card>
 
       {/* Conversation */}
-      <Card className="flex flex-col p-4">
+      <Card className="flex min-w-0 flex-col !border-orange-100 bg-gradient-to-b from-[#fffaf6] to-orange-50 p-4">
         <div className="mb-3 flex items-center justify-end gap-2 text-xs text-slate-500">
           <span>Reply language:</span>
           <Select
@@ -208,7 +209,7 @@ function ConsoleTab() {
           </Select>
         </div>
         {action && (
-          <div className="mb-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="mb-3 space-y-2 rounded-xl border border-orange-100 bg-orange-50 p-3">
             {(action === "sales-pitch" || action === "investment-proposal" || action === "agreement-draft") && (
               <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
                 <option value="">Select property…</option>
@@ -237,11 +238,14 @@ function ConsoleTab() {
           </div>
         )}
 
-        <div className="min-h-[360px] flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+        <div role="log" aria-label="AI conversation" className="min-h-[280px] min-w-0 flex-1 space-y-4 overflow-y-auto rounded-xl border border-orange-100 bg-gradient-to-b from-orange-50/80 to-white p-4 sm:min-h-[360px]">
           {entries.length === 0 && (
-            <div className="flex h-full min-h-[320px] flex-col items-center justify-center text-center text-sm text-slate-400">
-              <BotIcon className="mb-2 h-8 w-8 text-slate-300" />
-              Pick a quick action above, or ask a free-form question below.
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center sm:min-h-[320px]">
+              <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-orange-100 text-orange-800">
+                <SparklesIcon className="h-7 w-7" />
+              </span>
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">What can I help you with?</h2>
+              <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-600">Ask a question about your real estate work or start with a quick action.</p>
             </div>
           )}
           {entries.map((e, i) =>
@@ -293,14 +297,17 @@ function ConsoleTab() {
           )}
         </div>
 
-        <form onSubmit={submitQuery} className="mt-3 flex gap-2">
+        <form onSubmit={submitQuery} className="mt-3 flex items-center gap-2 rounded-xl border border-orange-200 bg-[#fffcfa] p-2 focus-within:border-orange-500 focus-within:ring-2 focus-within:ring-orange-100">
           <Input
+            aria-label="Ask the AI Operating Agent"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask anything: e.g. Predict price of land in ECR Chennai in 2028…"
-            className="flex-1"
+            placeholder="Ask about leads or properties…"
+            className="min-w-0 flex-1 border-transparent !bg-transparent shadow-none hover:border-transparent focus:border-transparent focus:ring-0"
           />
-          <Button type="submit" disabled={busy || !query.trim()}>Send</Button>
+          <Button type="submit" disabled={busy || !query.trim()}>
+            <SendIcon className="h-4 w-4" /> Send
+          </Button>
         </form>
       </Card>
     </div>
