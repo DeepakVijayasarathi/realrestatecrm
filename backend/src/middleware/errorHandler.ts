@@ -13,6 +13,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   if (err instanceof HttpError) {
     return res.status(err.status).json({ message: err.message });
   }
+  if (err instanceof SyntaxError && typeof err === "object" && "type" in err && err.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid JSON request body" });
+  }
+  if (typeof err === "object" && err !== null && "type" in err && err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request body is too large" });
+  }
   if (err instanceof multer.MulterError) {
     return res.status(400).json({ message: MULTER_MESSAGES[err.code] ?? err.message });
   }

@@ -23,6 +23,7 @@ import growthRoutes from "./modules/growth/growth.routes";
 
 export function createApp() {
   const app = express();
+  app.disable("x-powered-by");
 
   app.use(cors());
   // `verify` stashes the raw bytes on req.rawBody, needed to check the Meta
@@ -52,6 +53,10 @@ export function createApp() {
   app.use("/api/marketing", marketingRoutes);
   app.use("/api/operations", operationsRoutes);
   app.use("/api/growth", growthRoutes);
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ message: "API route not found" });
+  });
 
   app.use(errorHandler);
   return app;
