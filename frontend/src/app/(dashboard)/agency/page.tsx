@@ -12,9 +12,10 @@ interface Owner { id: string; name: string; phone: string; whatsapp?: string; em
 interface Branch { id: string; name: string; code: string; city?: string; phone?: string; isActive: boolean; _count: { users: number; leads: number; properties: number; deals: number } }
 interface Payment { id: string; label: string; amount: number; paidAmount: number; status: string; dueAt?: string }
 interface Commission { id: string; amount: number; status: string; agent: { name: string } }
-interface Deal { id: string; reference: string; status: string; agreedValue: number; currency: string; brokerageAmount?: number; tokenAmount?: number; expectedCloseAt?: string; lead: { id: string; fullName: string }; property: { id: string; title: string; location: string }; agent: { id: string; name: string }; branch?: { id: string; name: string }; payments: Payment[]; commissions: Commission[] }
+interface Deal { id: string; reference: string; status: string; bookingApproval: "PENDING" | "APPROVED" | "REJECTED" | "LEGACY" | null; bookingReviewedAt: string | null; agreedValue: number; currency: string; brokerageAmount?: number; tokenAmount?: number; expectedCloseAt?: string; lead: { id: string; fullName: string }; property: { id: string; title: string; location: string; type: Property["type"] }; agent: { id: string; name: string }; branch?: { id: string; name: string }; payments: Payment[]; commissions: Commission[] }
 
 const dealStatuses = ["DRAFT","OFFER","NEGOTIATION","TOKEN_PAID","AGREEMENT","LOAN_PROCESSING","REGISTRATION_SCHEDULED","COMPLETED","CANCELLED"];
+const bookingStages = new Set(["TOKEN_PAID", "AGREEMENT", "LOAN_PROCESSING", "REGISTRATION_SCHEDULED", "COMPLETED"]);
 const ownerBlank = { name: "", phone: "", whatsapp: "", email: "", kycStatus: "PENDING", brokeragePercent: "", agreementType: "EXCLUSIVE", agreementExpiresAt: "", notes: "" };
 const branchBlank = { name: "", code: "", phone: "", email: "", address: "", city: "", isActive: true };
 const dealBlank = { leadId: "", propertyId: "", agentId: "", branchId: "", status: "DRAFT", agreedValue: "", brokerageAmount: "", tokenAmount: "", expectedCloseAt: "", notes: "" };
@@ -112,7 +113,23 @@ export default function AgencyPage() {
     {tab === "deals" && <Card>
       <div className="flex items-center justify-between border-b border-slate-100 p-4"><div><h3 className="font-semibold">Deal pipeline</h3><p className="text-xs text-slate-500">Offers through registration, payment and commission</p></div><Button onClick={openDeal}>+ New deal</Button></div>
       {deals.length === 0 ? <EmptyState message="No deals created yet." /> : <div className="divide-y divide-slate-100">{deals.map((d) => <div key={d.id} className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-medium">{d.reference} · {d.property.title}</div><div className="text-sm text-slate-500">{d.lead.fullName} · {d.agent.name} · {d.property.location}</div><div className="mt-1 text-xs text-slate-400">Expected {fmtDate(d.expectedCloseAt)} · {d.branch?.name ?? "No branch"}</div></div><div className="text-right"><div className="font-semibold">{fmtMoney(d.agreedValue,d.currency)}</div><Select className="mt-1 w-auto" value={d.status} onChange={(e) => changeDealStatus(d,e.target.value)}>{dealStatuses.map((s)=><option value={s} key={s}>{labelize(s)}</option>)}</Select></div></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-medium">{d.reference} · {d.property.title}</div><div className="text-sm text-slate-500">{d.lead.fullName} · {d.agent.name} · {d.property.location}</div><div className="mt-1 text-xs text-slate-400">Expected {fmtDate(d.expectedCloseAt)} · {d.branch?.name ?? "No branch"}</div></div><div className="text-right"><div className="font-semibold">{fmtMoney(d.agreedValue,d.currency)}</div><Select aria-label={`Stage for ${d.reference}`} className="mt-1 w-auto" value={d.status} onChange={(e) => changeDealStatus(d,e.target.value)}>{dealStatuses.map((s)=><option value={s} key={s} disabled={s !== d.status && d.property.type === "APARTMENT" && bookingStages.has(s) && d.bookingApproval !== "APPROVED" && d.bookingApproval !== "LEGACY"}>{labelize(s)}</option>)}</Select></div></div>
+        {d.property.type === "APARTMENT" && d.status !== "CANCELLED" && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span>Booking approval</span>
+            {d.bookingApproval === "LEGACY" ? <span>In progress before approval was introduced</span> : <Badge value={d.bookingApproval ?? "PENDING"} />}
+            {d.bookingReviewedAt && <span className="text-slate-500">{fmtDate(d.bookingReviewedAt)}</span>}
+            {!bookingStages.has(d.status) && (d.bookingApproval === "APPROVED" || d.bookingApproval === "REJECTED") && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => save(`/agency/deals/${d.id}/booking-approval`, { decision: "PENDING" }, "put")}>Reopen review</Button>
+            )}
+            {!bookingStages.has(d.status) && (!d.bookingApproval || d.bookingApproval === "PENDING") && (
+              <>
+                <Button size="sm" disabled={busy} onClick={() => save(`/agency/deals/${d.id}/booking-approval`, { decision: "APPROVED" }, "put")}>Approve booking</Button>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => save(`/agency/deals/${d.id}/booking-approval`, { decision: "REJECTED" }, "put")}>Reject booking</Button>
+              </>
+            )}
+          </div>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><Badge value={`${d.payments.length} payments`} /><Badge value={`${d.commissions.length} commissions`} /><span>Brokerage: {fmtMoney(d.brokerageAmount,d.currency)}</span><Button size="sm" variant="secondary" onClick={() => { setSelectedDeal(d); setPaymentForm({ label:"Brokerage collection",amount:String(d.brokerageAmount??""),paidAmount:"",status:"PENDING",dueAt:"",reference:""}); setModal("payment"); }}>Add collection</Button><Button size="sm" variant="secondary" onClick={async () => { await loadPickers(); setSelectedDeal(d); setCommissionForm({agentId:d.agent.id,amount:"",status:"PENDING",notes:""}); setModal("commission"); }}>Set commission</Button></div>
         {(d.payments.length > 0 || d.commissions.length > 0) && <div className="mt-3 grid gap-3 rounded-xl bg-slate-50 p-3 lg:grid-cols-2">
           <div><div className="mb-2 text-xs font-semibold uppercase text-slate-500">Collections</div>{d.payments.length === 0 ? <p className="text-xs text-slate-400">None recorded</p> : d.payments.map((p) => <div key={p.id} className="mb-2 flex items-center justify-between gap-2 text-xs"><span>{p.label} · {fmtMoney(p.paidAmount,d.currency)} / {fmtMoney(p.amount,d.currency)}</span><Select className="w-auto py-1" value={p.status} onChange={(e)=>updatePayment(p.id,e.target.value)}>{["PENDING","PARTIAL","PAID","OVERDUE","CANCELLED"].map((x)=><option key={x}>{x}</option>)}</Select></div>)}</div>

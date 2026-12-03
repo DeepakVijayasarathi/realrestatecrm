@@ -18,7 +18,7 @@ function sanitizePhone(v: string) {
   return v.replace(PHONE_CHARS, "");
 }
 
-export default function PropertyForm({ initial, onSaved }: { initial?: Property; onSaved?: (p: Property) => void }) {
+export default function PropertyForm({ initial, onSaved, defaultType = "APARTMENT" }: { initial?: Property; onSaved?: (p: Property) => void; defaultType?: Property["type"] }) {
   const isEdit = !!initial;
   const currencies = useCurrencies();
   const router = useRouter();
@@ -35,7 +35,7 @@ export default function PropertyForm({ initial, onSaved }: { initial?: Property;
   const [pendingVideo, setPendingVideo] = useState<{ file: File; previewUrl: string } | null>(null);
   const [form, setForm] = useState({
     title: initial?.title ?? "",
-    type: initial?.type ?? "APARTMENT",
+    type: initial?.type ?? defaultType,
     category: initial?.category ?? "SALE",
     location: initial?.location ?? "",
     address: initial?.address ?? "",

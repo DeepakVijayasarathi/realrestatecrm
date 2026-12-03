@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   AvailabilityStatus,
   ActivityType,
+  DocumentStatus,
   FurnishingStatus,
   LeadSource,
   NotificationType,
@@ -67,6 +68,62 @@ router.post("/public/:id/enquiry",validate(publicEnquirySchema),async(req,res,ne
 }catch(err){next(err);}});
 
 router.use(requireAuth);
+
+const regulatoryDocumentSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  reference: z.string().trim().min(1).max(120),
+  expiresAt: z.string().date().nullable(),
+  notes: z.string().trim().max(2000).optional(),
+});
+
+async function requireApartment(id: string) {
+  const apartment = await prisma.property.findFirst({ where: { id, type: PropertyType.APARTMENT }, select: { id: true } });
+  if (!apartment) throw notFound("Apartment");
+}
+
+router.get("/:id/regulatory-documents", requireRole(...propertyEditors), async (req, res, next) => {
+  try {
+    await requireApartment(req.params.id);
+    const data = await prisma.agencyDocument.findMany({
+      where: { propertyId: req.params.id },
+      include: { verifiedBy: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ data });
+  } catch (err) { next(err); }
+});
+
+router.post("/:id/regulatory-documents", requireRole(...propertyEditors), validate(regulatoryDocumentSchema), async (req, res, next) => {
+  try {
+    const propertyId = req.params.id;
+    await requireApartment(propertyId);
+    const data = await prisma.$transaction(async (tx) => {
+      const record = await tx.agencyDocument.create({ data: {
+        ...req.body, type: "REGULATORY_APPROVAL", propertyId,
+        expiresAt: req.body.expiresAt ? new Date(req.body.expiresAt) : null,
+      } });
+      await tx.auditLog.create({ data: { userId: req.user!.id, action: "apartment_regulatory_document_added", entity: "property", entityId: propertyId, meta: { documentId: record.id } } });
+      return record;
+    });
+    res.status(201).json({ data });
+  } catch (err) { next(err); }
+});
+
+router.put("/:id/regulatory-documents/:documentId/status", requireRole(Role.SALES_MANAGER), validate(z.object({ status: z.nativeEnum(DocumentStatus) })), async (req, res, next) => {
+  try {
+    const propertyId = req.params.id;
+    const status: DocumentStatus = req.body.status;
+    await prisma.$transaction(async (tx) => {
+      const result = await tx.agencyDocument.updateMany({
+        where: { id: req.params.documentId, propertyId, property: { type: PropertyType.APARTMENT } },
+        data: { status, verifiedById: req.user!.id, verifiedAt: new Date() },
+      });
+      if (!result.count) throw notFound("Regulatory document");
+      await tx.auditLog.create({ data: { userId: req.user!.id, action: "apartment_regulatory_document_reviewed", entity: "property", entityId: propertyId, meta: { documentId: req.params.documentId, status } } });
+    });
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
 
 router.post("/:id/ai-presentation", requireRole(Role.SALES_MANAGER, Role.PROPERTY_STAFF), async (req, res, next) => {
   try {
@@ -230,7 +287,8 @@ router.get("/", async (req, res, next) => {
 // Must be registered before GET "/:id" or Express would match "/export" as an id. ──
 router.get("/export", requireRole(), async (req, res, next) => {
   try {
-    const properties = await prisma.property.findMany({ orderBy: { createdAt: "desc" } });
+    const type = req.query.type === PropertyType.PLOT ? PropertyType.PLOT : undefined;
+    const properties = await prisma.property.findMany({ where: { type }, orderBy: { createdAt: "desc" } });
     const rows = properties.map((property) => ({
       ...property,
       ...Object.fromEntries(inventoryDateColumns.map((column) => [column, property[column]?.toISOString().slice(0, 10)])),

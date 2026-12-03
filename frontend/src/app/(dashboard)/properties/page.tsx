@@ -24,6 +24,7 @@ export default function PropertiesPage() {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
+  const [plotsOnly, setPlotsOnly] = useState(false);
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
   const [bedrooms, setBedrooms] = useState("");
@@ -40,7 +41,7 @@ export default function PropertiesPage() {
     let cancelled = false;
     setLoading(true);
     const timer = setTimeout(() => {
-      api.get<InventoryResult>(`/properties${qs({ q, type, category, status, bedrooms, priceMax, page, pageSize: 12, includeStatusCounts: true })}`)
+      api.get<InventoryResult>(`/properties${qs({ q, type: plotsOnly ? "PLOT" : type, category, status, bedrooms: plotsOnly ? undefined : bedrooms, priceMax, page, pageSize: 12, includeStatusCounts: true })}`)
         .then((res) => {
           if (cancelled) return;
           if (page > 1 && res.total <= (page - 1) * res.pageSize) {
@@ -59,7 +60,7 @@ export default function PropertiesPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [q, type, category, status, bedrooms, priceMax, page, refresh]);
+  }, [q, type, plotsOnly, category, status, bedrooms, priceMax, page, refresh]);
 
   async function importCsv(file: File) {
     setImporting(true);
@@ -81,7 +82,7 @@ export default function PropertiesPage() {
 
   async function exportCsv() {
     try {
-      await downloadFile("/properties/export", `properties-${new Date().toISOString().slice(0, 10)}.csv`);
+      await downloadFile(`/properties/export${qs({ type: plotsOnly ? "PLOT" : undefined })}`, `${plotsOnly ? "plots" : "properties"}-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Export failed");
     }
@@ -127,7 +128,7 @@ export default function PropertiesPage() {
     <div className="space-y-4">
       <PageHeader
         icon={BuildingIcon}
-        title="Properties Inventory"
+        title={plotsOnly ? "Plot Inventory" : "Properties Inventory"}
         subtitle="Browse, list, and manage your property catalog"
         actions={(canEdit || canExport) && (
           <>
@@ -143,7 +144,7 @@ export default function PropertiesPage() {
               </>
             )}
             {canExport && <Button variant="secondary" onClick={exportCsv}><DownloadIcon className="mr-1.5 inline h-3.5 w-3.5" />Export CSV</Button>}
-            {canEdit && <Link href="/properties/new" className="inline-flex min-h-10 items-center rounded-lg bg-brand-700 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">Add property</Link>}
+            {canEdit && <Link href={plotsOnly ? "/properties/new?type=PLOT" : "/properties/new"} className="inline-flex min-h-10 items-center rounded-lg bg-brand-700 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">{plotsOnly ? "Add plot" : "Add property"}</Link>}
           </>
         )}
       />
@@ -157,6 +158,11 @@ export default function PropertiesPage() {
         </div>
       )}
       <ErrorBanner message={error} />
+
+      <div role="group" aria-label="Inventory view" className="flex gap-2">
+        <Button variant={plotsOnly ? "secondary" : "primary"} aria-pressed={!plotsOnly} onClick={() => { setPlotsOnly(false); setPage(1); }}>All properties</Button>
+        <Button variant={plotsOnly ? "primary" : "secondary"} aria-pressed={plotsOnly} onClick={() => { setPlotsOnly(true); setPage(1); }}>Plots</Button>
+      </div>
 
       <div role="group" aria-label="Inventory availability" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {(["", ...AVAILABILITY] as const).map((value) => (
@@ -179,20 +185,20 @@ export default function PropertiesPage() {
             <SearchIcon className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
             <Input aria-label="Search properties" placeholder="Search name, project, unit or location…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="!pl-9" />
           </div>
-          <Select aria-label="Property type" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}>
+          {!plotsOnly && <Select aria-label="Property type" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}>
             <option value="">All types</option>
             {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{labelize(t)}</option>)}
-          </Select>
+          </Select>}
           <Select aria-label="Property category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
             <option value="">All categories</option>
             {PROPERTY_CATEGORIES.map((c) => <option key={c} value={c}>{labelize(c)}</option>)}
           </Select>
           <div className="flex gap-2">
-            <Input type="number" aria-label="Bedrooms" placeholder="Beds" className="min-w-0" value={bedrooms} onChange={(e) => { setBedrooms(e.target.value); setPage(1); }} />
+            {!plotsOnly && <Input type="number" aria-label="Bedrooms" placeholder="Beds" className="min-w-0" value={bedrooms} onChange={(e) => { setBedrooms(e.target.value); setPage(1); }} />}
             <Input type="number" aria-label="Maximum price" placeholder="Max price" className="min-w-0" value={priceMax} onChange={(e) => { setPriceMax(e.target.value); setPage(1); }} />
           </div>
         </div>
-        {(q || type || category || status || bedrooms || priceMax) && (
+        {(q || (!plotsOnly && (type || bedrooms)) || category || status || priceMax) && (
           <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
             <span>{result ? `${result.total} ${result.total === 1 ? "property matches" : "properties match"} your filters` : "Filtering…"}</span>
             <button

@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { CommissionStatus, DealStatus, DocumentStatus, PaymentStatus, Role } from "@prisma/client";
+import { BookingApprovalStatus, CommissionStatus, DealStatus, DocumentStatus, PaymentStatus, Prisma, PropertyType, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
 import { requireAuth, requireRole } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { audit } from "../../services/audit.service";
-import { notFound } from "../../lib/errors";
+import { conflict, notFound } from "../../lib/errors";
 
 const router = Router();
 router.use(requireAuth, requireRole(Role.SALES_MANAGER));
@@ -33,6 +33,28 @@ const dealSchema = z.object({
   brokerageAmount: money.optional().nullable(), tokenAmount: money.optional().nullable(), expectedCloseAt: optionalDate,
   registrationAt: optionalDate, lostReason: z.string().optional().nullable(), notes: z.string().optional().nullable(),
 });
+
+const bookingStages = new Set<DealStatus>([
+  DealStatus.TOKEN_PAID, DealStatus.AGREEMENT, DealStatus.LOAN_PROCESSING,
+  DealStatus.REGISTRATION_SCHEDULED, DealStatus.COMPLETED,
+]);
+
+function checkBookingApproval(status: DealStatus, approval: BookingApprovalStatus | null) {
+  if (bookingStages.has(status) && approval !== BookingApprovalStatus.APPROVED && approval !== BookingApprovalStatus.LEGACY) {
+    throw conflict("Approve the apartment booking before moving this deal to a booking stage");
+  }
+}
+
+async function updateBooking<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) {
+  try {
+    return await prisma.$transaction(operation, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2034") {
+      throw conflict("The deal changed during this request. Refresh and try again.");
+    }
+    throw err;
+  }
+}
 
 router.get("/summary", async (_req, res, next) => {
   try {
@@ -80,28 +102,85 @@ router.put("/owners/:id", validate(ownerSchema.partial()), async (req, res, next
   catch (err) { next(err); }
 });
 
-const dealInclude = { lead: { select: { id: true, fullName: true, mobile: true } }, property: { select: { id: true, title: true, location: true } }, agent: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } }, payments: { orderBy: { dueAt: "asc" as const } }, commissions: { include: { agent: { select: { id: true, name: true } } } }, documents: true };
+const dealInclude = { lead: { select: { id: true, fullName: true, mobile: true } }, property: { select: { id: true, title: true, location: true, type: true } }, agent: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } }, payments: { orderBy: { dueAt: "asc" as const } }, commissions: { include: { agent: { select: { id: true, name: true } } } }, documents: true };
 router.get("/deals", async (req, res, next) => {
   try { const status = req.query.status ? String(req.query.status) as DealStatus : undefined; res.json({ data: await prisma.deal.findMany({ where: status ? { status } : {}, include: dealInclude, orderBy: { updatedAt: "desc" }, take: 500 }) }); }
   catch (err) { next(err); }
 });
 router.post("/deals", validate(dealSchema), async (req, res, next) => {
   try {
-    const count = await prisma.deal.count();
-    const reference = `DEAL-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
-    const data = { ...req.body, reference, expectedCloseAt: toDate(req.body.expectedCloseAt), registrationAt: toDate(req.body.registrationAt) };
-    const row = await prisma.deal.create({ data, include: dealInclude });
-    await audit(req.user!.id, "deal_created", "deal", row.id, { reference });
+    const input = req.body as z.infer<typeof dealSchema>;
+    const row = await updateBooking(async (tx) => {
+      const property = await tx.property.findUnique({ where: { id: input.propertyId }, select: { type: true } });
+      if (!property) throw notFound("Property");
+      const bookingApproval = property.type === PropertyType.APARTMENT ? BookingApprovalStatus.PENDING : null;
+      if (bookingApproval) checkBookingApproval(input.status, bookingApproval);
+      const count = await tx.deal.count();
+      const reference = `DEAL-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
+      return tx.deal.create({ data: { ...input, reference, bookingApproval, expectedCloseAt: toDate(input.expectedCloseAt), registrationAt: toDate(input.registrationAt) }, include: dealInclude });
+    });
+    await audit(req.user!.id, "deal_created", "deal", row.id, { reference: row.reference });
     res.status(201).json({ data: row });
   } catch (err) { next(err); }
 });
-router.put("/deals/:id", validate(dealSchema.partial()), async (req, res, next) => {
+const dealUpdateSchema = dealSchema.partial();
+router.put("/deals/:id", validate(dealUpdateSchema), async (req, res, next) => {
   try {
-    const data = { ...req.body, ...(req.body.expectedCloseAt !== undefined ? { expectedCloseAt: toDate(req.body.expectedCloseAt) } : {}), ...(req.body.registrationAt !== undefined ? { registrationAt: toDate(req.body.registrationAt) } : {}) };
-    const row = await prisma.deal.update({ where: { id: req.params.id }, data, include: dealInclude });
-    if (row.status === DealStatus.COMPLETED) await prisma.lead.update({ where: { id: row.leadId }, data: { status: "CONVERTED", stage: "REGISTRATION", convertedAt: new Date() } });
+    const input = req.body as z.infer<typeof dealUpdateSchema>;
+    const row = await updateBooking(async (tx) => {
+      const id = req.params.id;
+      const existing = await tx.deal.findUnique({ where: { id }, include: { property: { select: { type: true } } } });
+      if (!existing) throw notFound("Deal");
+      const property = input.propertyId && input.propertyId !== existing.propertyId
+        ? await tx.property.findUnique({ where: { id: input.propertyId }, select: { type: true } })
+        : existing.property;
+      if (!property) throw notFound("Property");
+      const status = input.status ?? existing.status;
+      const termsChanged = (input.propertyId !== undefined && input.propertyId !== existing.propertyId)
+        || (input.leadId !== undefined && input.leadId !== existing.leadId)
+        || (input.agreedValue !== undefined && !existing.agreedValue.equals(input.agreedValue))
+        || (input.tokenAmount !== undefined && (existing.tokenAmount?.toNumber() ?? null) !== input.tokenAmount)
+        || (input.currency !== undefined && input.currency !== existing.currency);
+      const isApartment = property.type === PropertyType.APARTMENT;
+      const resetApproval = termsChanged || status === DealStatus.CANCELLED || existing.status === DealStatus.CANCELLED;
+      const bookingApproval = isApartment
+        ? (resetApproval ? BookingApprovalStatus.PENDING : existing.bookingApproval ?? BookingApprovalStatus.PENDING)
+        : null;
+      if (isApartment) checkBookingApproval(status, bookingApproval);
+      const deal = await tx.deal.update({ where: { id }, data: {
+        ...input, bookingApproval,
+        bookingReviewedAt: !isApartment || resetApproval ? null : existing.bookingReviewedAt,
+        expectedCloseAt: input.expectedCloseAt === undefined ? undefined : toDate(input.expectedCloseAt),
+        registrationAt: input.registrationAt === undefined ? undefined : toDate(input.registrationAt),
+      }, include: dealInclude });
+      if (deal.status === DealStatus.COMPLETED) await tx.lead.update({ where: { id: deal.leadId }, data: { status: "CONVERTED", stage: "REGISTRATION", convertedAt: new Date() } });
+      return deal;
+    });
     await audit(req.user!.id, "deal_updated", "deal", row.id, { status: row.status });
     res.json({ data: row });
+  } catch (err) { next(err); }
+});
+
+router.put("/deals/:id/booking-approval", validate(z.object({ decision: z.enum(["PENDING", "APPROVED", "REJECTED"]) })), async (req, res, next) => {
+  try {
+    const decision = req.body.decision as BookingApprovalStatus;
+    const data = await updateBooking(async (tx) => {
+      const id = req.params.id;
+      const deal = await tx.deal.findUnique({ where: { id }, include: { property: { select: { type: true } } } });
+      if (!deal || deal.property.type !== PropertyType.APARTMENT) throw notFound("Apartment deal");
+      if (bookingStages.has(deal.status) || deal.status === DealStatus.CANCELLED) throw conflict("This deal is closed for booking review");
+      const current = deal.bookingApproval ?? BookingApprovalStatus.PENDING;
+      if (decision === current) return tx.deal.findUniqueOrThrow({ where: { id }, include: dealInclude });
+      if (decision !== BookingApprovalStatus.PENDING && current !== BookingApprovalStatus.PENDING) {
+        throw conflict("Reopen the booking review before changing the decision");
+      }
+      const updated = await tx.deal.update({ where: { id }, data: {
+        bookingApproval: decision, bookingReviewedAt: decision === BookingApprovalStatus.PENDING ? null : new Date(),
+      }, include: dealInclude });
+      await tx.auditLog.create({ data: { userId: req.user!.id, action: "apartment_booking_reviewed", entity: "deal", entityId: id, meta: { previous: current, decision } } });
+      return updated;
+    });
+    res.json({ data });
   } catch (err) { next(err); }
 });
 
@@ -131,7 +210,7 @@ router.post("/documents", validate(documentSchema.refine((v) => !!v.ownerId !== 
   catch (err) { next(err); }
 });
 router.put("/documents/:id/status", validate(z.object({ status: z.nativeEnum(DocumentStatus), notes: z.string().optional().nullable() })), async (req, res, next) => {
-  try { const row = await prisma.agencyDocument.update({ where: { id: req.params.id }, data: { ...req.body, verifiedById: req.user!.id, verifiedAt: new Date() } }); await audit(req.user!.id, "document_verified", "agency_document", row.id, { status: row.status }); res.json({ data: row }); }
+  try { const row = await prisma.agencyDocument.update({ where: { id: req.params.id, propertyId: null }, data: { ...req.body, verifiedById: req.user!.id, verifiedAt: new Date() } }); await audit(req.user!.id, "document_verified", "agency_document", row.id, { status: row.status }); res.json({ data: row }); }
   catch (err) { next(err); }
 });
 

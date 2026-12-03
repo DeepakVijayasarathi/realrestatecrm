@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api, resolveMediaUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import PropertyForm from "@/components/PropertyForm";
+import ApartmentRegulatoryDocuments from "@/components/ApartmentRegulatoryDocuments";
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { AI_LANGUAGES, Lead, Property, fmtDate, fmtMoney, labelize } from "@/lib/types";
@@ -243,6 +244,7 @@ function PropertyDetailContent() {
         </Card>
 
         <div className="space-y-4">
+          {property.type === "APARTMENT" && canEdit && <ApartmentRegulatoryDocuments key={property.id} propertyId={property.id} canReview={hasRole("SALES_MANAGER")} />}
           {inventory.length > 0 && (
             <Card className="p-4">
               <h2 className="text-base font-semibold text-slate-950">Inventory details</h2>
